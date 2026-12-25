@@ -44,11 +44,6 @@ export function readNote<T>(purpose: string, note: string | undefined): T | null
 }
 
 // ---- checking what people type
-export const invited = (code: string) => {
-  const real = process.env.INVITE_CODE;
-  if (!real || real.length < 16) throw new Error("INVITE_CODE must be set to at least 16 characters");
-  return same(code, real);
-};
 export const cleanName = (s: string) => s.normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, 30);
 export const cleanEmail = (s: string) => { const e = s.trim().toLowerCase(); return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null; };
 export const goodPassword = (s: string) => s.length >= 8 && s.length <= 128;
@@ -94,6 +89,9 @@ export async function emailToken(q: Query, userId: string, purpose: "confirm" | 
 }
 
 // ---- email and password
+// Anyone can sign up, so a bot could have us email strangers until Gmail blocks us. Past this many unconfirmed sign-ups in an hour, new ones wait.
+export const MOST_UNCONFIRMED = 20;
+export const tooManySignUps = async (q: Query) => (await q<{ n: number }>("select count(*)::int as n from users where email_verified_at is null and created_at > now() - interval '1 hour'"))[0].n >= MOST_UNCONFIRMED;
 export async function register(q: Query, d: { name: string; email: string; password: string; timeZone: string }) {
   const [u] = await q<{ id: string }>(
     "insert into users (name, email, password_hash, time_zone) values ($1, $2, $3, $4) on conflict (email) do nothing returning id",
@@ -171,7 +169,7 @@ export async function deleteAccount(q: Query, userId: string) {
 }
 
 // ---- Google
-export async function googleSignIn(q: Query, g: GoogleProfile, d: { invited: boolean; timeZone: string }): Promise<{ id: string } | { error: "invite" | "other_google" }> {
+export async function googleSignIn(q: Query, g: GoogleProfile, timeZone: string): Promise<{ id: string } | { error: "other_google" }> {
   const [known] = await q<{ id: string }>("select id from users where google_sub = $1", [g.sub]);
   if (known) return known;
   // Same address, already here: link it. If nobody ever confirmed that account, someone else may have
@@ -184,10 +182,9 @@ export async function googleSignIn(q: Query, g: GoogleProfile, d: { invited: boo
   if (linked) { await maybeRunGroup(q, linked.id); return linked; }
   const [taken] = await q("select 1 from users where email = $1", [g.email]);
   if (taken) return { error: "other_google" };
-  if (!d.invited) return { error: "invite" };
   const [made] = await q<{ id: string }>(
     "insert into users (name, email, google_sub, email_verified_at, time_zone) values ($1, $2, $3, now(), $4) on conflict do nothing returning id",
-    [cleanName(g.name) || cleanName(g.email.split("@")[0]) || "Friend", g.email, g.sub, cleanZone(d.timeZone)]);
+    [cleanName(g.name) || cleanName(g.email.split("@")[0]) || "Friend", g.email, g.sub, cleanZone(timeZone)]);
   if (!made) return { error: "other_google" };
   await nameThem(q, made.id);
   await maybeRunGroup(q, made.id);

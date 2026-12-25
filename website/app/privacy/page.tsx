@@ -11,7 +11,7 @@ export default function Privacy() {
     <Door>
       <div className="terms">
         <h1>Privacy</h1>
-        <p>{APP} is a small study tracker for a group of friends. There are no ads and no tracking, and nothing about you is sold.</p>
+        <p>{APP} is a small study tracker to use with your friends. There are no ads and no tracking, and nothing about you is sold.</p>
 
         <h2>What it keeps</h2>
         <ul>
@@ -22,7 +22,7 @@ export default function Privacy() {
 
         <h2>Who sees it</h2>
         <ul>
-          <li>Anyone who has joined can find your name and username.</li>
+          <li>Anyone can make an account, and anyone with one can find your name and username.</li>
           <li>You choose who sees your goals, streak, hours and badges: everyone here, friends, or only you. People in your study groups count as friends for this.</li>
           <li>Other members never see your email address. Whoever runs the site looks after the database, so they could.</li>
         </ul>
@@ -43,7 +43,7 @@ export default function Privacy() {
         </ul>
 
         <h2>Deleting your account</h2>
-        <p>Press Delete account at the bottom of your profile. We email you a PIN, you type it in and confirm, and your account and everything in it are deleted straight away. If you connected Classroom, that's disconnected too. The database's recovery history can hold a copy for a little longer. If you can't sign in, ask the friend who runs the site.</p>
+        <p>Press Delete account at the bottom of your profile. We email you a PIN, you type it in and confirm, and your account and everything in it are deleted straight away. If you connected Classroom, that's disconnected too. The database's recovery history can hold a copy for a little longer. If you can't sign in, choose a new password first.</p>
 
         <p className="quiet">Last changed on 25 December 2026. <Link href="/sign-in">Back to {APP}</Link></p>
       </div>

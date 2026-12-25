@@ -52,7 +52,7 @@ export function Search() {
   return (
     <search>
       <label><span>Find someone</span><input type="search" value={typed} onChange={(e) => type(e.target.value)} placeholder="Name or @username" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} /></label>
-      <div aria-live="polite">{found && (found.people.length ? <PeopleRows people={found.people} /> : <p className="quiet">Nobody here called “{found.for}”. Send them the invite link below.</p>)}</div>
+      <div aria-live="polite">{found && (found.people.length ? <PeopleRows people={found.people} /> : <p className="quiet">Nobody here called “{found.for}”. Send them the link below.</p>)}</div>
     </search>
   );
 }
@@ -60,7 +60,7 @@ export function InviteLink({ link }: { link: string }) {
   const [copied, set] = useState(false), local = /\/\/(localhost|127\.)/.test(link);
   return (
     <div className="invite">
-      <p>Not on here yet? Send them your invite link.</p>
+      <p>Not on here yet? Send them the link to sign up.</p>
       <button type="button" className="small" onClick={async () => { await navigator.clipboard.writeText(link); set(true); setTimeout(() => set(false), 2000); }}>{copied ? "Copied" : "Copy link"}</button>
       {local && <small>The site only runs on this computer for now, so the link won't open anywhere else until it's online.</small>}
     </div>

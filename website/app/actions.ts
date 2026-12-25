@@ -20,17 +20,17 @@ async function mailConfirm(id: string, name: string, email: string) {
   if (!token) return;
   const link = `${siteUrl()}/confirm?token=${token}`;
   await sendMail({ to: email, name, subject: "Confirm your email", line: "One tap and you're in. The link works for 48 hours.",
-    button: "Confirm my email", link, note: "If you didn't ask to join, you can ignore this email." });
+    button: "Confirm my email", link, note: "If you didn't sign up, you can ignore this email." });
   return devLink(link);
 }
 
 export async function join(_: FormState, f: FormData): Promise<FormState> {
   const name = auth.cleanName(text(f, "name")), typed = text(f, "email"), email = auth.cleanEmail(typed), password = text(f, "password");
   const back = { name, email: typed };
-  if (!auth.invited(text(f, "invite").trim())) return { ...back, error: "That invite doesn't work. Ask your friend to send the link again." };
   if (!name) return { ...back, error: "Add the name your friends will see." };
   if (!email) return { ...back, error: "That email address doesn't look right." };
   if (!auth.goodPassword(password)) return { ...back, error: SHORT };
+  if (await auth.tooManySignUps(query)) return { ...back, error: "Too many people are signing up right now. Try again in an hour." };
   const id = await auth.register(query, { name, email, password, timeZone: text(f, "timeZone") });
   if (!id) return { ...back, error: "That email already has an account. Sign in instead." };
   return { sent: email, devLink: await mailConfirm(id, name, email) };

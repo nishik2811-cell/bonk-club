@@ -5,7 +5,6 @@ import { localDb, type Query } from "../lib/db.ts";
 import * as a from "../lib/auth.ts";
 
 process.env.AUTH_SECRET = "test-secret-test-secret-test-secret";
-process.env.INVITE_CODE = "test-invite-code-123";
 let q: Query;
 before(async () => { q = await localDb(); });
 
@@ -83,32 +82,29 @@ test("old links and repeated requests are refused", async () => {
   assert.equal(await a.resetPassword(q, link, "brand new pass"), null);
 });
 
-test("Google: needs an invite to join, not to come back", async () => {
+test("Google: makes an account the first time, and signs in to it after that", async () => {
   const g = { sub: "g1", email: "g1@example.com", name: "Gee  \u0000One" };
-  assert.deepEqual(await a.googleSignIn(q, g, { invited: false, timeZone: "UTC" }), { error: "invite" });
-  const made: any = await a.googleSignIn(q, g, { invited: true, timeZone: "nonsense" });
+  const made: any = await a.googleSignIn(q, g, "nonsense");
   const [u] = await q("select name, time_zone from users where id = $1", [made.id]);
   assert.deepEqual(u, { name: "Gee One", time_zone: "UTC" });
-  assert.deepEqual(await a.googleSignIn(q, g, { invited: false, timeZone: "UTC" }), { id: made.id });
+  assert.deepEqual(await a.googleSignIn(q, g, "UTC"), { id: made.id });
   assert.equal((await a.signIn(q, g.email, "") as any).why, "wrong", "no password means no password sign-in");
 });
 
 test("Google links to a confirmed account and keeps its password", async () => {
   const { id, email } = await join();
-  assert.deepEqual(await a.googleSignIn(q, { sub: "g2", email, name: "x" }, { invited: false, timeZone: "UTC" }), { id });
+  assert.deepEqual(await a.googleSignIn(q, { sub: "g2", email, name: "x" }, "UTC"), { id });
   assert.equal((await a.signIn(q, email, "correct horse")).ok, true);
-  assert.deepEqual(await a.googleSignIn(q, { sub: "g3", email, name: "x" }, { invited: true, timeZone: "UTC" }), { error: "other_google" });
+  assert.deepEqual(await a.googleSignIn(q, { sub: "g3", email, name: "x" }, "UTC"), { error: "other_google" });
 });
 
 test("Google voids the password of an account nobody confirmed", async () => {
   const { id, email } = await join(false);
-  assert.deepEqual(await a.googleSignIn(q, { sub: "g4", email, name: "x" }, { invited: false, timeZone: "UTC" }), { id });
+  assert.deepEqual(await a.googleSignIn(q, { sub: "g4", email, name: "x" }, "UTC"), { id });
   assert.equal((await a.signIn(q, email, "correct horse") as any).why, "wrong");
 });
 
-test("invite codes, signed notes and typed values", () => {
-  assert.equal(a.invited("test-invite-code-123"), true);
-  assert.equal(a.invited("test-invite-code-124"), false);
+test("signed notes and typed values", () => {
   const note = a.signNote("google", { state: "s" }, 10);
   assert.equal(a.readNote<{ state: string }>("google", note)?.state, "s");
   assert.equal(a.readNote("other", note), null);
@@ -179,4 +175,12 @@ test("deleting an account takes everything of theirs, leaves everyone else's, an
   assert.equal((await q("select 1 from goals g join checkins c on c.goal_id = g.id join sessions s on s.goal_id = g.id where g.user_id = $1", [friend.id])).length, 1);
   const [oldest] = await q("select min(id)::text as id from users where email_verified_at is not null");
   assert.deepEqual(await q("select id::text from users where runs_group"), [{ id: oldest.id }]);
+});
+
+test("a flood of sign-ups nobody confirms makes new ones wait an hour", async () => {
+  await q("update users set created_at = now() - interval '2 hours'");
+  for (let i = 0; i < a.MOST_UNCONFIRMED; i++) { assert.equal(await a.tooManySignUps(q), false); await q("insert into users (name, email) values ('Bot', $1)", [`bot${i}@example.com`]); }
+  assert.equal(await a.tooManySignUps(q), true);
+  await q("update users set email_verified_at = now() where email = 'bot0@example.com'");
+  assert.equal(await a.tooManySignUps(q), false, "people who confirm don't count");
 });

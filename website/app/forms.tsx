@@ -10,18 +10,17 @@ function Field(p: React.InputHTMLAttributes<HTMLInputElement> & { label: string;
   return <label><span>{label}</span><input {...input} />{hint && <small>{hint}</small>}</label>;
 }
 
-// The invite code sits after the # in the link, a part browsers never send to the server on their own.
-function useBrowser() {
-  const [seen, set] = useState({ invite: "", timeZone: "UTC", ready: false });
-  useEffect(() => set({ invite: decodeURIComponent(location.hash.slice(1)), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", ready: true }), []);
-  return seen;
+function useTimeZone() {
+  const [zone, set] = useState("UTC");
+  useEffect(() => set(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"), []);
+  return zone;
 }
 
-function Google({ invite = "", timeZone }: { invite?: string; timeZone: string }) {
+function Google({ timeZone }: { timeZone: string }) {
   return (
     <>
       <form action="/auth/google" method="post">
-        <input type="hidden" name="invite" value={invite} /><input type="hidden" name="timeZone" value={timeZone} />
+        <input type="hidden" name="timeZone" value={timeZone} />
         <button className="google" type="submit">
           <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.100-.4-4.500H24v8.500h11.800a10 10 0 0 1-4.400 6.600v5.500h7.100c4.200-3.800 6.600-9.500 6.600-16.100z"/><path fill="#34A853" d="M24 46c5.900 0 10.900-2 14.500-5.400l-7.100-5.500c-2 1.300-4.500 2.100-7.400 2.100-5.700 0-10.500-3.900-12.300-9H4.300v5.700A22 22 0 0 0 24 46z"/><path fill="#FBBC05" d="M11.700 28.200a13.200 13.200 0 0 1 0-8.400v-5.700H4.300a22 22 0 0 0 0 19.800z"/><path fill="#EA4335" d="M24 10.800c3.200 0 6.100 1.100 8.400 3.300l6.300-6.300A22 22 0 0 0 4.300 14.100l7.400 5.700c1.800-5.200 6.600-9 12.300-9z"/></svg>
           Continue with Google
@@ -37,22 +36,21 @@ const Sent = ({ to, link, children }: { to: string; link?: string; children: Rea
 
 export function JoinForm({ google }: { google: boolean }) {
   const [state, act, busy] = useActionState(join, undefined);
-  const { invite, timeZone, ready } = useBrowser();
-  if (state?.sent) return <Sent to={state.sent} link={state.devLink}>Open it to finish joining.</Sent>;
+  const timeZone = useTimeZone();
+  if (state?.sent) return <Sent to={state.sent} link={state.devLink}>Open it to finish signing up.</Sent>;
   return (
     <>
-      <h1>Join your friends</h1>
-      {google && <Google invite={invite} timeZone={timeZone} />}
+      <h1>Make an account</h1>
+      {google && <Google timeZone={timeZone} />}
       <form action={act}>
         <input type="hidden" name="timeZone" value={timeZone} />
-        {ready && !invite ? <Field label="Invite code" name="invite" required autoComplete="off" hint="It comes with the invite link." /> : <input type="hidden" name="invite" value={invite} />}
         <Field label="Your name" name="name" required maxLength={30} autoComplete="nickname" defaultValue={state?.name} hint="This is what your friends see." />
         <Field label="Email" name="email" type="email" required autoComplete="email" defaultValue={state?.email} hint="Only for signing in. Friends don't see it." />
         <Field label="Password" name="password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" hint="At least 8 characters." />
         <Problem state={state} />
-        <button type="submit" disabled={busy}>{busy ? "Joining…" : "Join"}</button>
+        <button type="submit" disabled={busy}>{busy ? "Signing up…" : "Sign up"}</button>
       </form>
-      <p className="quiet">Already in? <Link href="/sign-in">Sign in</Link></p>
+      <p className="quiet">Have an account? <Link href="/sign-in">Sign in</Link></p>
       <p className="quiet"><Link href="/privacy">Privacy</Link></p>
     </>
   );
@@ -60,7 +58,7 @@ export function JoinForm({ google }: { google: boolean }) {
 
 export function SignInForm({ google, problem, notch }: { google: boolean; problem?: string; notch?: { port: string; challenge: string } }) {
   const [state, act, busy] = useActionState(signIn, undefined);
-  const { timeZone } = useBrowser();
+  const timeZone = useTimeZone();
   if (state?.sent) return <Sent to={state.sent} link={state.devLink}>Confirm your address first, then you're in.</Sent>;
   return (
     <>
@@ -75,7 +73,7 @@ export function SignInForm({ google, problem, notch }: { google: boolean; proble
       </form>
       <p className="quiet"><Link href="/forgot">Forgot your password?</Link></p>
       {notch && google && <p className="quiet">If you use Google, press Connect in the notch again once you're in.</p>}
-      <p className="quiet">New here? You need the invite link from a friend.</p>
+      <p className="quiet">New here? <Link href="/join">Sign up</Link></p>
       <p className="quiet"><Link href="/privacy">Privacy</Link></p>
     </>
   );

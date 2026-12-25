@@ -88,7 +88,7 @@ export function Members({ people }: { people: { id: string; name: string; userna
     <ul className="people">{people.map((p) => (
       <li key={p.id}><span>{p.name}</span><small>@{p.username}</small>
         {asking !== p.id ? <button className="plain" type="button" onClick={() => ask(p.id)} aria-label={`Remove ${p.name}`}>Remove</button>
-          : <form action={removePerson} className="sure"><input type="hidden" name="id" value={p.id} /><p>Remove {p.name} from the site? Their goals and history are deleted for good. They can still come back with the invite link, until you change it.</p><button className="small danger" type="submit">Remove for good</button><button className="plain" type="button" autoFocus onClick={() => ask(undefined)}>Keep {p.name}</button></form>}
+          : <form action={removePerson} className="sure"><input type="hidden" name="id" value={p.id} /><p>Remove {p.name} from the site? Their goals and history are deleted for good. They can still make a new account.</p><button className="small danger" type="submit">Remove for good</button><button className="plain" type="button" autoFocus onClick={() => ask(undefined)}>Keep {p.name}</button></form>}
       </li>
     ))}</ul>
   );

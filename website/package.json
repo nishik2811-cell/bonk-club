@@ -8,8 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "setup": "node setup.mjs",
-    "invite": "node setup.mjs invite"
+    "setup": "node setup.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.19.0",

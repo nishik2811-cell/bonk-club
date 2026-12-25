@@ -9,7 +9,7 @@ import { siteUrl } from "@/lib/site";
 export async function GET(req: Request) {
   const go = (path: string) => NextResponse.redirect(siteUrl() + path, 303);
   const jar = await cookies(), url = new URL(req.url);
-  const note = readNote<{ state: string; invited: boolean; timeZone: string }>("google", jar.get("google")?.value);
+  const note = readNote<{ state: string; timeZone: string }>("google", jar.get("google")?.value);
   jar.set("google", "", { ...cookieOptions(), path: "/auth/google", maxAge: 0 });
   if (url.searchParams.get("error")) return go("/sign-in?problem=cancelled");
   const code = url.searchParams.get("code");
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   let who;
   try { who = await googleProfile(code); } catch (e) { console.error("[google]", (e as Error).message); return go("/sign-in?problem=google"); }
   if (!who) return go("/sign-in?problem=unverified");
-  const r = await googleSignIn(query, who, note);
+  const r = await googleSignIn(query, who, note.timeZone);
   if ("error" in r) return go(`/sign-in?problem=${r.error}`);
   await letIn(r.id);
   return go("/");

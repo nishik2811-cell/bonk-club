@@ -14,7 +14,7 @@ Items marked **(my call)** are choices you haven't confirmed. Change any of them
 
 You asked for these while trying the site:
 
-- **It works like a small social app.** You search for someone you know by name or username and send a friend request. They accept or decline. Only accepted friends see your goals, progress, timer, badges and stories, or can hit you. Joining the site still needs the invite link. **(invite link still needed is my call)**
+- **It works like a small social app.** You search for someone you know by name or username and send a friend request. They accept or decline. Only accepted friends see your goals, progress, timer, badges and stories, or can hit you. Anyone can sign up; there is no invite code.
 - **Requests:** if you both ask, you're friends straight away. Someone you declined can't keep asking, but you can still add them later. Either of you can unfriend.
 - **Profiles:** name, username, streak, best streak, hours studied and badges.
 - **Badges** come from what really happened (streaks, hours, full days, rounds) and stay once earned.
@@ -61,7 +61,7 @@ There are four screens.
 
 **1. Join**
 
-Open the invite link, then continue with Google, or use a name, email and password and confirm your email. Your phone stays signed in after that.
+Press Sign up, then continue with Google, or use a name, email and password and confirm your email. Your phone stays signed in after that.
 
 **2. Today** (the main screen)
 
@@ -195,7 +195,7 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 
 ### Sign-in and privacy
 
-- Only people with the invite link can join. Only accepted friends see each other's goals and progress.
+- Anyone can sign up. Only accepted friends see each other's goals and progress.
 - Sign in with Google, or with email and password like SkillSwap: the address is confirmed by email, and "forgot password" sends a link that works once, for an hour.
 - Friends see your name, never your email.
 - Passwords are stored scrambled (hashed). Five wrong tries lock the account for 15 minutes. A reset link lifts the lock.
@@ -276,7 +276,7 @@ These are all my calls.
 - **Full-screen apps:** hide the notch while something is full screen, except when a round ends or a hit lands. **(my call)** GNOME doesn't tell apps about each other's windows, but it drops docks below normal windows while something is full screen, so `full-screen.py` keeps an invisible pixel of each and watches which is on top. Tested on GNOME 50.
 - **Installing:** without paid signing, Windows and Mac will warn that the app is from an unknown developer. Friends can allow it by hand. Skip paid signing for a friend group. **(my call)**
 - **AI waiting time:** research can take a minute or more. Save progress in the database and show "researching", so closing the page doesn't lose the plan.
-- **Invite code:** a long random value kept in the site's private settings. Changing it cancels the old link.
+- **Sign-ups:** open to anyone. New ones pause for a while after 20 in an hour that never confirm their email.
 
 ## Build order
 
@@ -288,7 +288,7 @@ Each step ends with something you can try.
 4. **Study timer.** Done when time stays right through pausing, ending early, closing the page and forgetting about it, and Study ticks itself off at the target.
 5. **Notch timer and cat.** Done when the timer shrinks into the notch on the page, on a phone and a computer, and the cat changes with study and breaks. We agree how the cat looks before this step.
 6. **Friends right now, and hits.** Done when a second person's status shows up within 30 seconds, and a hit plays on their screen exactly once.
-7. **Put it online.** Done when it works on a real phone from the invite link. You try it first, then send the link to your friends.
+7. **Put it online.** Done when it works on a real phone. You try it first, then send the link to your friends.
 8. **Desktop notch app.** Done when it sits inside the top bar by itself without covering tabs, opens on hover, shows all five seasons, hides for full-screen apps, connects through the browser, and stays in step with the site.
 9. **AI planner.** Done when a real goal turns into a sourced plan, accepting it fills in the coming days, a missed week gets reworked without touching past days, the limits hold, and a provider that allows a live site has been chosen.
 

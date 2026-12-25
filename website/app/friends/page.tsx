@@ -32,7 +32,7 @@ export default async function Friends() {
           {friends.some((f) => !f.cant) && <p className="quiet">You can hit each friend once a day, while they have something unfinished and aren't studying.</p>}</>}
         <div className="find"><Search /></div>
         {asks.yours.length > 0 && <><h2 className="tag soft">Waiting for their answer</h2><PeopleRows people={asks.yours.map((p) => ({ ...p, link: "asked" as const }))} /></>}
-        <InviteLink link={`${siteUrl()}/join#${process.env.INVITE_CODE}`} />
+        <InviteLink link={`${siteUrl()}/join`} />
       </section>
     </>
   );
