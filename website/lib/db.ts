@@ -225,6 +225,13 @@ create table if not exists pictures (
   user_id bigint primary key references users on delete cascade,
   key text not null unique,       -- its web address, new for every picture
   image bytea not null
+);
+create table if not exists pushes (  -- a phone or browser that shows notifications. Signing out there deletes it.
+  endpoint text primary key,
+  login text not null references logins on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
 );`;
 
 export async function localDb(dir?: string): Promise<Query> {

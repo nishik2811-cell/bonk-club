@@ -1,13 +1,16 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { setUsername } from "@/lib/auth";
 import { aimsOf } from "@/lib/aims";
 import { query } from "@/lib/db";
 import * as friends from "@/lib/friends";
 import * as pictures from "@/lib/picture";
 import * as profile from "@/lib/profile";
+import { tell } from "@/lib/push";
 import { cleanSees } from "@/lib/sees";
+import { stir } from "@/lib/quiet";
 import { me } from "@/lib/session";
 
 async function who() { const p = await me(); if (!p) redirect("/sign-in"); return p; }
@@ -16,13 +19,19 @@ const fresh = () => revalidatePath("/", "layout");
 
 export async function find(typed: string) { return friends.search(query, (await who()).id, String(typed)); }
 export async function answer(id: string, what: "ask" | "accept" | "decline" | "unfriend") {
-  const p = await who();
-  if (what === "ask" || what === "accept" || what === "decline" || what === "unfriend") await friends[what](query, p.id, idOf(id));
+  const p = await who(), them = idOf(id);
+  if (what === "ask") {
+    if (await friends.ask(query, p.id, them)) after(() => tell(query, them, { title: `${p.name} wants to be friends`, body: "Tap to answer.", url: "/friends", tag: `ask-${p.id}` }));
+  } else if (what === "accept" || what === "decline" || what === "unfriend") await friends[what](query, p.id, them);
   fresh();
 }
 export async function hit(id: string, kind: friends.Hit) {
   const p = await who();
   const why = friends.HITS.includes(kind) ? await friends.hit(query, p.id, p.time_zone, idOf(id), kind) : "gone";
+  if (!why) {
+    await stir(idOf(id));
+    after(() => tell(query, idOf(id), { title: `${p.name} ${friends.DID[kind]}`, body: "Go study!", url: "/", tag: `hit-${p.id}` }));
+  }
   fresh();
   return why;
 }

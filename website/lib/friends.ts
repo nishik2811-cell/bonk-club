@@ -9,6 +9,7 @@ export type Someone = { id: string; name: string; username: string; picture: str
 export type Link = "you" | "friend" | "asked" | "asking" | "none"; // asked: you've asked them. asking: they've asked you.
 export const HITS = ["bonk", "scratch", "slipper"] as const;
 export type Hit = (typeof HITS)[number];
+export const DID: Record<Hit, string> = { bonk: "bonked you", scratch: "scratched you", slipper: "threw a slipper at you" };
 export type CantHit = "studying" | "done" | "already" | "yours";
 export type Friend = Progress & { doing: "studying" | "break" | "paused" | null; subject: string; left: number; cant: CantHit | null };
 
@@ -30,14 +31,16 @@ export async function personByUsername(q: Query, me: string, username: string) {
 }
 
 // Asking someone who has already asked you makes you friends. If you had declined them, your request starts again the other way round.
+// Says whether it left them something to answer.
 export async function ask(q: Query, me: string, them: string) {
-  await q(
+  const [r] = await q<{ waiting: boolean }>(
     `insert into friendships as f (from_id, to_id) select $1, u.id from users u where u.id = $2 and u.id <> $1 and u.email_verified_at is not null
      on conflict (least(from_id, to_id), greatest(from_id, to_id)) do update set
        from_id = case when f.declined_at is null then f.from_id else excluded.from_id end, to_id = case when f.declined_at is null then f.to_id else excluded.to_id end,
        accepted_at = case when f.declined_at is null then coalesce(f.accepted_at, now()) end, declined_at = null, created_at = now()
-     where f.to_id = excluded.from_id`, [me, them])
-    .catch((e) => { if (e?.code !== "23505") throw e; }); // two taps at once: the first one counts
+     where f.to_id = excluded.from_id returning f.accepted_at is null as waiting`, [me, them])
+    .catch((e) => { if (e?.code !== "23505") throw e; return []; }); // two taps at once: the first one counts
+  return Boolean(r?.waiting);
 }
 const WAITING = "from_id = $2 and to_id = $1 and accepted_at is null and declined_at is null";
 export const accept = (q: Query, me: string, them: string) => q(`update friendships set accepted_at = now() where ${WAITING}`, [me, them]);

@@ -204,12 +204,12 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 
 ## Not in the first version
 
-- **Phone notifications.** Hits only show on the site or in the desktop notch. The end-of-round sound may not play while a phone is locked.
+- **Notifications when a round or break ends.** Hits and friend requests do send one, to any phone or computer where you turn it on (on your profile, `website/lib/push.ts`). The end-of-round sound may not play while a phone is locked.
 - **A browser pop-out timer.** The desktop app does this better.
 - **A phone app.** Phones use the notch on the page.
 - **Chat, comments, photos, weekly penalties.**
 
-Notifications are the most likely thing you'll want next.
+An end-of-break notification is the most likely thing you'll want next.
 
 ## Ways it could be built
 

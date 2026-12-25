@@ -37,13 +37,13 @@ export function ClockPanel({ timer, now, signedIn, notch }: { timer: Timer | nul
     return () => { clearInterval(every); document.removeEventListener("visibilitychange", look); };
   }, [signedIn, router]);
   const key = timerKey(timer);
-  useEffect(() => { // with the notch connected, look more often, but only at the timer
-    if (!notch) return;
+  useEffect(() => { // while the clock runs with the notch connected, look more often, but only at the timer
+    if (!notch || !key) return; // the notch can't start one by itself
     const every = setInterval(async () => {
       if (document.visibilityState !== "visible") return;
       const r = await fetch("/api/timer").catch(() => null);
       if (r?.ok && (await r.json()).key !== key) router.refresh();
-    }, 4000);
+    }, 10_000);
     return () => clearInterval(every);
   }, [notch, key, router]);
   useEffect(() => { // the time left shows in the browser tab too

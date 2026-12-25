@@ -17,6 +17,7 @@ export default function Privacy() {
         <ul>
           <li>Your name, username, email address and time zone, and a profile picture if you add one. The original photo never leaves your device, only a small copy without its location. If you use a password, only a scrambled version that can't be turned back into it.</li>
           <li>What you do here: goals, study time, plans, badges, stories, friends, groups and hits.</li>
+          <li>If you turn on notifications, the address your browser gives for that device. Turning them off or signing out there deletes it.</li>
           <li>One cookie that keeps you signed in for up to 90 days.</li>
         </ul>
 
@@ -39,13 +40,14 @@ export default function Privacy() {
         <h2>Who helps run it</h2>
         <ul>
           <li>Vercel runs the site, Neon holds the database and Gmail sends the emails.</li>
+          <li>Notifications go through whoever makes your browser, like Google, Apple or Mozilla. They&apos;re encrypted, so only your device can read them.</li>
           <li>If you use the AI planner, your goal goes to Tavily, which searches the web. Your goal, your level, your times and the topics in your plan go to NVIDIA, which writes it. Your name and email address don't.</li>
         </ul>
 
         <h2>Deleting your account</h2>
         <p>Press Delete account at the bottom of your profile. We email you a PIN, you type it in and confirm, and your account and everything in it are deleted straight away. If you connected Classroom, that's disconnected too. The database's recovery history can hold a copy for a little longer. If you can't sign in, choose a new password first.</p>
 
-        <p className="quiet">Last changed on 25 December 2026. <Link href="/sign-in">Back to {APP}</Link></p>
+        <p className="quiet">Last changed on 26 December 2026. <Link href="/sign-in">Back to {APP}</Link></p>
       </div>
     </Door>
   );

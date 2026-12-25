@@ -188,6 +188,10 @@ summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
 .picture label { display: flex; align-items: center; gap: 16px; margin: 0; cursor: pointer; font: 500 12px var(--mono), monospace; text-transform: uppercase; }
 .picture label:hover > span:last-of-type { text-decoration: underline; text-underline-offset: 3px; } .picture label:focus-within .face { outline: 2px solid var(--hot); outline-offset: 3px; }
 .picture small { color: inherit; text-shadow: 0 1px 8px #2a1030cc; } .picture small:empty { display: none; }
+.crop { width: min(368px, calc(100vw - 32px)); margin: auto; padding: 24px; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); } .crop::backdrop { background: #1a0902a6; }
+.crop h2 { margin: 0 0 14px; font: 600 18px var(--sans), system-ui, sans-serif; } .crop canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; } .crop canvas:active { cursor: grabbing; }
+.crop canvas:focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; } .crop label { display: flex; align-items: center; gap: 16px; margin: 18px 0; font: 500 12px var(--mono), monospace; text-transform: uppercase; } .crop input { flex: 1; min-width: 0; accent-color: var(--hot); } .crop .buttons { display: flex; gap: 16px; align-items: center; }
+.downloads { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 10px; }
 .face.fresh, .face.seen { outline: 2px solid var(--line); outline-offset: 3px; }
 .face.fresh { outline-color: var(--hot); }
 .friends li { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 68px; padding: 11px 0; }
@@ -456,7 +460,7 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
 /* Google Classroom. */
 .connect { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 40px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); } .connect > div { flex: 1 1 260px; } .connect small { display: block; }
 .homework li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; } .homework li > div { min-width: 0; overflow-wrap: anywhere; font-weight: 600; } .homework small { display: block; font-weight: 400; } .homework li > span { flex: none; font-size: 14px; } .homework .late > span { color: var(--alert); }
-form.linked { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; }
+.linked { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; } .linked button, .linked a { flex: none; white-space: nowrap; } form:not(.linked) + .linked { margin-top: 28px; }
 
 /* Study groups. */
 .friends li > div { min-width: 0; display: grid; }

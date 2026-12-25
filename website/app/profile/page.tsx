@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "../actions";
 import { disconnectClassroom } from "../classroom-actions";
@@ -6,6 +7,7 @@ import { Hero } from "../hero";
 import { Stories } from "../stories";
 import { Badges, Numbers } from "./parts";
 import { Picture } from "./picture";
+import { Push } from "./push";
 import { DeleteAccount, Members, SeesForm, ShareForm, UsernameForm } from "./profile-ui";
 import { AimBar } from "../goals/aims";
 import { aimsOf } from "@/lib/aims";
@@ -15,6 +17,7 @@ import { query } from "@/lib/db";
 import { award, badgesOf, facts, offers, rings } from "@/lib/profile";
 import { hasNotch } from "@/lib/notch";
 import { PICTURE } from "@/lib/picture";
+import { pushKey } from "@/lib/push";
 import type { Sees } from "@/lib/sees";
 import { me } from "@/lib/session";
 
@@ -39,8 +42,10 @@ export default async function Profile() {
         <h2 className="tag soft">Your account</h2>
         <UsernameForm username={person.username} />
         <SeesForm sees={sees} />
+        <Push publicKey={pushKey().publicKey} />
         {linked && <form action={disconnectClassroom} className="linked"><span>Google Classroom is connected.</span><button className="plain">Disconnect</button></form>}
         {notch && <form action={disconnectNotch} className="linked"><span>The desktop notch is connected.</span><button className="plain">Disconnect</button></form>}
+        {!notch && <p className="linked"><span>Want your timer and a cat on your computer&apos;s screen?</span><Link href="/notch">Get the notch</Link></p>}
         <p className="quiet">Signed in as {person.email}. Only you can see that.</p>
         {members.length > 0 && <details className="add"><summary>People on this site ({members.length})</summary><Members people={members} /></details>}
         <form action={signOut} className="out"><button className="small" type="submit">Sign out</button></form>

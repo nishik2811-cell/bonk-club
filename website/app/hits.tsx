@@ -5,11 +5,10 @@ import { takeHits } from "./friend-actions";
 import { comeLoose, LOOSE_FOR } from "./loose";
 import { hush, isMuted, listen, mute, readySound } from "./sound";
 import { tearable } from "./tear";
-import type { Hit, Landed } from "@/lib/friends";
+import { DID, type Hit, type Landed } from "@/lib/friends";
 
 // A friend's hit: the cat from the opening pops up, does it, and the page comes apart. For a scratch only its paw
 // reaches in from the side, digs in, and tears the page to strips on its way out. Then it all goes back.
-const DID: Record<Hit, string> = { bonk: "bonked you", scratch: "scratched you", slipper: "threw a slipper at you" };
 const BLACK = "#0d0705", CREAM = "#fff9f7", HOT = "#ff5610";
 
 const Slipper = () => <><path d="M0-46C17-46 25-32 23-14C21 0 17 6 18 18C19 36 14 46 0 46C-14 46-19 36-18 18C-17 6-21 0-23-14C-25-32-17-46 0-46Z" fill={HOT} stroke={BLACK} strokeWidth="2" /><path d="M-20-6C-12-18-4-22 0-30C4-22 12-18 20-6" fill="none" stroke={CREAM} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></>;
