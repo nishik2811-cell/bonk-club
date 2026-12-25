@@ -1,5 +1,6 @@
 // One database, two places it can live: a hosted Postgres when DATABASE_URL is set,
 // otherwise a real Postgres running inside this process with its files in .data/ (development only).
+import { createHash } from "node:crypto";
 import { attachDatabasePool } from "@vercel/functions";
 
 export type Row = Record<string, any>;
@@ -227,12 +228,30 @@ export async function localDb(dir?: string): Promise<Query> {
   return async (text, params) => (await db.query(text, params as any[])).rows as any;
 }
 
+// Sets the tables up once for each version of SCHEMA. Doing it on every start would lock them while other copies of the site are reading.
+async function setUp(pool: import("pg").Pool) {
+  const version = createHash("sha256").update(SCHEMA).digest("hex");
+  const done = async (db: Pick<import("pg").Pool, "query">) => (await db.query("select 1 from set_up where version = $1", [version])).rows.length > 0;
+  if (await done(pool).catch((e) => { if (e.code === "42P01") return false; throw e; })) return; // 42P01: a new database, no such table yet
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select pg_advisory_xact_lock(7266)"); // copies starting together take turns, and the later ones find it done
+    await db.query("create table if not exists set_up (version text primary key, at timestamptz not null default now())");
+    if (!(await done(db))) {
+      await db.query(SCHEMA);
+      await db.query("insert into set_up (version) values ($1)", [version]);
+    }
+    await db.query("commit");
+  } catch (e) { await db.query("rollback").catch(() => {}); throw e; } finally { db.release(); }
+}
+
 async function hostedDb(url: string): Promise<Query> {
   const { Pool } = (await import("pg")).default;
   const pool = new Pool({ connectionString: url, max: 5 });
   pool.on("error", (e) => console.error("Lost an idle database connection:", e.message)); // the database sleeps when quiet; without this the site would crash
   attachDatabasePool(pool); // closes idle connections before Vercel pauses this copy of the site
-  await pool.query(`select pg_advisory_xact_lock(7266);${SCHEMA}`); // one at a time: copies starting together would trip over each other's tables
+  await setUp(pool);
   return async (text, params) => (await pool.query(text, params as any[])).rows as any;
 }
 
