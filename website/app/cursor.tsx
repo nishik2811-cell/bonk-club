@@ -1,0 +1,60 @@
+"use client";
+import { useEffect, useRef } from "react";
+
+// An orange square with a few words beside it instead of the arrow, for a mouse or touchpad only.
+// The words come from the nearest data-cursor. A new one shows at once as noise in the shape of the words,
+// flickers, and then its letters lock in here and there until it reads. Typing fields keep the text cursor.
+const NOISE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#%&*/";
+const FLICKER = 70, HOLD = 380, SETTLE = 260; // ms: between noise frames, all noise, letters locking in
+const noise = () => NOISE[Math.floor(Math.random() * NOISE.length)];
+
+export function Cursor() {
+  const whole = useRef<HTMLDivElement>(null), label = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const fits = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    const box = whole.current!, tag = label.current!, root = document.documentElement;
+    let mouse = { x: 0, y: 0 }, at = { x: 0, y: 0 }, seen = false, frame = 0, before = 0;
+    let words = "", shown: string[] = [], locks: number[] = [], flickered = 0;
+
+    const look = (target: Element, now: number) => {
+      const typing = Boolean(target.closest("input:not([type=radio]):not([type=checkbox])"));
+      root.classList.toggle("typing", typing);
+      box.classList.toggle("dark", Boolean(target.closest("button:not(.plain, .row, .small, .google)"))); // those turn orange themselves
+      box.classList.toggle("light", Boolean(target.closest(".on-art, .stop button, .boot")));
+      const next = typing ? "" : target.closest<HTMLElement>("[data-cursor]")?.dataset.cursor ?? "";
+      if (next === words) return;
+      words = next; flickered = 0;
+      locks = [...words].map(() => now + HOLD + Math.random() * SETTLE);
+    };
+    const spell = (now: number) => {
+      const fresh = now - flickered > FLICKER;
+      if (fresh) flickered = now;
+      shown = [...words].map((c, i) => (c === " " || now >= locks[i] ? c : fresh || !shown[i] || shown[i] === " " ? noise() : shown[i]));
+      const text = shown.join("");
+      if (tag.textContent !== text) tag.textContent = text;
+    };
+    const loop = (now: number) => {
+      const near = 1 - Math.exp(-26 * Math.min(0.05, (now - before) / 1000)); // eases to the mouse the same at any screen speed
+      before = now;
+      at.x += (mouse.x - at.x) * near; at.y += (mouse.y - at.y) * near;
+      const target = document.elementFromPoint(mouse.x, mouse.y); // checked every frame: things change under a still mouse too
+      if (target) look(target, now);
+      spell(now);
+      box.classList.toggle("flip", at.x + 24 + tag.offsetWidth > innerWidth);
+      box.style.transform = `translate(${at.x}px, ${at.y}px)`;
+      frame = requestAnimationFrame(loop);
+    };
+    const hide = () => { seen = false; words = ""; root.classList.remove("own-cursor", "typing"); cancelAnimationFrame(frame); };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return hide();
+      mouse = { x: e.clientX, y: e.clientY };
+      if (!seen) { seen = true; at = { ...mouse }; root.classList.add("own-cursor"); before = performance.now(); frame = requestAnimationFrame(loop); }
+    };
+    const stop = () => { hide(); removeEventListener("pointermove", move); root.removeEventListener("mouseleave", hide); removeEventListener("blur", hide); };
+    const start = () => { stop(); if (fits.matches) { addEventListener("pointermove", move); root.addEventListener("mouseleave", hide); addEventListener("blur", hide); } };
+    start();
+    fits.addEventListener("change", start);
+    return () => { stop(); fits.removeEventListener("change", start); };
+  }, []);
+  return <div ref={whole} className="cursor" aria-hidden="true"><i /><span ref={label} /></div>;
+}

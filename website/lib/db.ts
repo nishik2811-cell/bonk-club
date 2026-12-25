@@ -1,0 +1,245 @@
+// One database, two places it can live: a hosted Postgres when DATABASE_URL is set,
+// otherwise a real Postgres running inside this process with its files in .data/ (development only).
+export type Row = Record<string, any>;
+export type Query = <T extends Row = Row>(text: string, params?: unknown[]) => Promise<T[]>;
+
+// ponytail: created on first use, fine while tables only get added; add proper migrations before changing a live column.
+export const SCHEMA = `
+create table if not exists users (
+  id bigint generated always as identity primary key,
+  name text not null,
+  email text not null unique,
+  email_verified_at timestamptz,
+  password_hash text,
+  google_sub text unique,
+  time_zone text not null default 'UTC',
+  runs_group boolean not null default false,
+  failed_tries int not null default 0,
+  locked_until timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists one_person_runs_group on users (runs_group) where runs_group;
+create table if not exists logins (
+  token_hash text primary key,
+  user_id bigint not null references users on delete cascade,
+  expires_at timestamptz not null
+);
+create table if not exists email_tokens (
+  token_hash text primary key,
+  user_id bigint not null references users on delete cascade,
+  purpose text not null,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+-- Past days never change: editing a goal ends this row and adds one that starts tomorrow.
+create table if not exists goals (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users on delete cascade,
+  line bigint,                    -- the first version's id; empty on the first version itself
+  title text not null,
+  days smallint not null,         -- one bit per weekday, Monday first
+  target_minutes int,             -- only for study goals; the rest are ticked off
+  starts_on date not null,
+  ends_on date                    -- the last day it counts
+);
+create index if not exists goals_by_person on goals (user_id);
+create unique index if not exists one_next_version on goals (line, starts_on) where line is not null;
+create table if not exists checkins (
+  goal_id bigint not null references goals on delete cascade,
+  day date not null,
+  primary key (goal_id, day)
+);
+create table if not exists sessions (
+  id bigint generated always as identity primary key,
+  goal_id bigint not null references goals on delete cascade,
+  day date not null,
+  added_minutes int               -- typed in by hand; the timer adds its own columns later
+);
+create index if not exists sessions_by_goal on sessions (goal_id, day);
+-- The timer. It stores times, never a ticking count, so it stays right if the page closes or the phone sleeps.
+alter table sessions add column if not exists user_id bigint references users on delete cascade;
+alter table sessions add column if not exists subject text;
+alter table sessions add column if not exists round int;
+alter table sessions add column if not exists planned_minutes int;
+alter table sessions add column if not exists started_at timestamptz;
+alter table sessions add column if not exists paused_at timestamptz;
+alter table sessions add column if not exists paused_seconds int not null default 0;
+alter table sessions add column if not exists ended_at timestamptz;
+alter table sessions add column if not exists open boolean not null default false; -- the one timer a person has going
+create unique index if not exists one_open_timer on sessions (user_id) where open;
+alter table users add column if not exists focus_minutes int not null default 25;
+alter table users add column if not exists break_minutes int not null default 5;
+alter table users add column if not exists long_break_minutes int not null default 15;
+-- Every bit of study, typed in or timed. A round is worth at most its planned length, however long it's left.
+create or replace view studied as
+  select goal_id, day, coalesce(added_minutes * 60, greatest(0, least(planned_minutes * 60,
+    floor(extract(epoch from coalesce(ended_at, paused_at, now()) - started_at) - paused_seconds)::int))) as seconds from sessions;
+-- Friends. A request is a row nobody has accepted yet; there is only ever one row between two people.
+alter table users add column if not exists username text unique;
+update users set username = coalesce(nullif(left(regexp_replace(lower(name), '[^a-z0-9]+', '', 'g'), 14), ''), 'friend') || '-' || id where username is null;
+create table if not exists friendships (
+  from_id bigint not null references users on delete cascade,
+  to_id bigint not null references users on delete cascade,
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz,
+  declined_at timestamptz,        -- kept, so someone who was turned down can't keep asking
+  primary key (from_id, to_id),
+  check (from_id <> to_id)
+);
+create unique index if not exists one_row_per_pair on friendships (least(from_id, to_id), greatest(from_id, to_id));
+create or replace view friends as
+  select from_id as user_id, to_id as friend_id from friendships where accepted_at is not null
+  union all select to_id, from_id from friendships where accepted_at is not null;
+-- Study groups. Being asked in is a row without a joined_at; whoever joined first runs the group.
+create table if not exists study_groups (
+  id bigint generated always as identity primary key,
+  name text not null
+);
+create table if not exists group_members (
+  group_id bigint not null references study_groups on delete cascade,
+  user_id bigint not null references users on delete cascade,
+  joined_at timestamptz,
+  primary key (group_id, user_id)
+);
+create index if not exists groups_by_person on group_members (user_id);
+-- Who sees what someone shows their friends: their friends, and people who have joined a group they've joined. Hits and stories stay with "friends".
+create or replace view close as
+  select user_id, friend_id as other_id from friends
+  union all select a.user_id, b.user_id from group_members a join group_members b using (group_id) where a.joined_at is not null and b.joined_at is not null and a.user_id <> b.user_id;
+create table if not exists pokes (
+  id bigint generated always as identity primary key,
+  from_id bigint not null references users on delete cascade,
+  to_id bigint not null references users on delete cascade,
+  day date not null,              -- the day of the person being hit
+  kind text not null check (kind in ('bonk', 'scratch', 'slipper')),
+  created_at timestamptz not null default now(),
+  seen_at timestamptz,
+  unique (from_id, to_id, day)
+);
+-- Slaps became scratches.
+alter table pokes drop constraint if exists pokes_kind_check;
+update pokes set kind = 'scratch' where kind = 'slap';
+alter table pokes add constraint pokes_kind_check check (kind in ('bonk', 'scratch', 'slipper'));
+create index if not exists pokes_waiting on pokes (to_id) where seen_at is null;
+alter table pokes add column if not exists told_at timestamptz; -- shown in the desktop notch; seen_at is for the site
+create table if not exists badges (
+  user_id bigint not null references users on delete cascade,
+  badge text not null,
+  earned_at timestamptz not null default now(),
+  primary key (user_id, badge)
+);
+create table if not exists stories (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users on delete cascade,
+  kind text not null,             -- a badge's name, or streak, day or study
+  title text not null,            -- written by the site from what really happened, never typed in
+  caption text,
+  created_at timestamptz not null default now()
+);
+create index if not exists stories_by_person on stories (user_id, created_at);
+create table if not exists story_views (
+  story_id bigint not null references stories on delete cascade,
+  user_id bigint not null references users on delete cascade,
+  primary key (story_id, user_id)
+);
+-- Who may see it: everyone on the site, friends, or only me.
+alter table goals add column if not exists sees text not null default 'friends' check (sees in ('everyone', 'friends', 'me'));
+alter table users add column if not exists sees text not null default 'friends' check (sees in ('everyone', 'friends', 'me')); -- streak, hours and badges
+-- Long-term goals, with steps to tick off or hours to study.
+create table if not exists aims (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users on delete cascade,
+  title text not null,
+  starts_on date not null,
+  ends_on date not null,
+  hours int,
+  sees text not null default 'friends' check (sees in ('everyone', 'friends', 'me')),
+  done_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists aims_by_person on aims (user_id);
+create table if not exists aim_steps (
+  id bigint generated always as identity primary key,
+  aim_id bigint not null references aims on delete cascade,
+  title text not null,
+  done_at timestamptz
+);
+create index if not exists steps_by_aim on aim_steps (aim_id);
+-- The notch app signs in with its own key, which works for the timer and nothing else.
+alter table logins add column if not exists kind text not null default 'site';
+-- The AI planner.
+create table if not exists plans (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users on delete cascade,
+  goal text not null,
+  level text not null default '',
+  weeks int not null,
+  days smallint not null,
+  minutes int not null,           -- the most time a day
+  state text not null default 'working' check (state in ('working', 'draft', 'failed', 'active', 'ended')),
+  problem text,
+  note text,                      -- what the planner wants to say: whether it fits, or what it changed
+  sources jsonb not null default '[]',
+  goal_id bigint,                 -- the goal it fills in (the first version's id)
+  starts_on date,
+  ends_on date,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists one_active_plan on plans (user_id) where state = 'active';
+create unique index if not exists one_new_plan on plans (user_id) where state in ('working', 'draft', 'failed');
+create table if not exists plan_days (
+  plan_id bigint not null references plans on delete cascade,
+  n int not null,                 -- 1, 2, 3…; which day it falls on follows from the time studied so far
+  topic text not null,
+  task text not null,
+  sources jsonb not null default '[]',
+  primary key (plan_id, n)
+);
+alter table plans add column if not exists base_minutes int not null default 5; -- what each topic is worth; below the most time a day, so there's room to catch up
+alter table plans add column if not exists eased_on date;        -- the day it was given more room, which can't make that same day shorter
+alter table plans add column if not exists trimming_at timestamptz; -- set while the AI is working on fewer topics
+alter table plans add column if not exists trims int not null default 0;
+-- Google Classroom, read only. Nobody but the person themself ever sees any of this.
+create table if not exists classroom (
+  user_id bigint primary key references users on delete cascade,
+  token text not null,            -- encrypted; it can only read classes and the person's own work
+  checked_at timestamptz,
+  expired boolean not null default false
+);
+create table if not exists homework (
+  user_id bigint not null references classroom on delete cascade,
+  course_id text not null,
+  id text not null,
+  course text not null,
+  title text not null,
+  link text,
+  due_at timestamptz not null,
+  primary key (user_id, course_id, id)
+);`;
+
+export async function localDb(dir?: string): Promise<Query> {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite(dir);
+  await db.exec(SCHEMA);
+  return async (text, params) => (await db.query(text, params as any[])).rows as any;
+}
+
+async function hostedDb(url: string): Promise<Query> {
+  const { Pool } = (await import("pg")).default;
+  const pool = new Pool({ connectionString: url, max: 5 });
+  await pool.query(SCHEMA);
+  return async (text, params) => (await pool.query(text, params as any[])).rows as any;
+}
+
+// Kept on globalThis so a code reload in development doesn't open the same files twice.
+const shared = globalThis as { __db?: Promise<Query> };
+
+export const query: Query = async (text, params) => {
+  shared.__db ??= (async () => {
+    if (process.env.DATABASE_URL) return hostedDb(process.env.DATABASE_URL);
+    if (process.env.NODE_ENV === "production" && !process.env.ALLOW_LOCAL_DB) throw new Error("DATABASE_URL is not set");
+    return localDb(process.env.LOCAL_DB_DIR || ".data");
+  })().catch((e) => { shared.__db = undefined; throw e; }); // a failed start can be tried again
+  return (await shared.__db)(text, params);
+};

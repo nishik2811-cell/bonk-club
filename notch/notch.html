@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Bonk Club</title>
+<style>
+  :root { --cream: #fff9f7; --hot: #ff5610; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+  #notch {
+    position: absolute; transform-origin: 0 0; cursor: grab; overflow: hidden; background: #14100e; color: var(--cream);
+    border-radius: 0 0 14px 14px; transition: width .32s cubic-bezier(.2,.9,.3,1), height .32s cubic-bezier(.2,.9,.3,1), top .32s cubic-bezier(.2,.9,.3,1), opacity .12s;
+  }
+  #notch.open { border-radius: 0 0 22px 22px; }
+  #notch.gone { opacity: 0; }
+  #scene { position: absolute; top: 0; left: 0; }
+  #time {
+    position: absolute; left: 0; right: 0; top: calc((var(--bar) - 20px) / 2); text-align: center;
+    font: 700 16px/20px "Inter Tight", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 6px #0009, 0 1px 2px #000a; transition: font-size .32s, line-height .32s, top .32s;
+  }
+  .open #time { font-size: 34px; line-height: 36px; top: 8px; }
+  .label { position: absolute; font: 500 11px/14px "JetBrains Mono", ui-monospace, monospace; text-shadow: 0 0 4px #000b, 0 1px 1px #000; }
+  #notch.bottom { border-radius: 14px 14px 0 0; }
+  #notch.bottom.open { border-radius: 22px 22px 0 0; }
+  #clock { z-index: 1; right: 16px; top: calc((var(--bar) - 18px) / 2); font-size: 14px; line-height: 18px; font-weight: 700; text-shadow: 0 0 6px #000, 0 1px 2px #000; }
+  .open #clock { top: 9px; font-size: 16px; }
+  #what { left: 0; right: 0; top: 46px; text-align: center; opacity: 0; transition: opacity .2s; }
+  .open #what { opacity: .92; }
+  .keys { position: absolute; left: 50%; transform: translateX(-50%); bottom: 9px; display: flex; gap: 5px; opacity: 0; visibility: hidden; transition: opacity .2s; }
+  .open .keys { opacity: 1; visibility: visible; }
+  button {
+    font: 500 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--cream); background: #0006;
+    border: 0; border-radius: 12px; height: 24px; padding: 0 11px; cursor: pointer;
+  }
+  button:hover { background: var(--hot); color: #1a0902; }
+  #song {
+    position: absolute; left: calc(50% + 60px); right: 82px; top: calc((var(--bar) - 18px) / 2); text-align: right;
+    font: 600 12px/18px "Inter Tight", Inter, system-ui, sans-serif; text-shadow: 0 0 5px #000, 0 1px 2px #000;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s;
+  }
+  .open #song { opacity: 0; }
+  /* The player: one plain line under the clock. */
+  #music {
+    position: absolute; right: 16px; top: 35px; max-width: 275px; height: 28px; display: flex; align-items: center;
+    opacity: 0; visibility: hidden; transition: opacity .25s;
+  }
+  .open #music { opacity: 1; visibility: visible; }
+  #music[hidden], #song[hidden] { display: none; }
+  #music button { width: 28px; height: 28px; flex: none; padding: 0; display: grid; place-items: center; background: none; }
+  #music button:hover:enabled { background: none; color: var(--hot); }
+  #music button:disabled { opacity: .35; cursor: default; }
+  #music svg { width: 12px; height: 12px; fill: currentColor; filter: drop-shadow(0 1px 1px #0008); }
+  #title {
+    margin-left: 6px; font: 600 13px/18px "Inter Tight", Inter, system-ui, sans-serif; text-shadow: 0 0 5px #000a, 0 1px 2px #000a;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* While you drag it: a soft blob that hugs the edge and bends round corners. */
+  #blob { position: absolute; top: 0; overflow: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
+  #blob.on { opacity: 1; }
+  #blob path { fill: none; stroke-linecap: round; }
+  #rider { position: absolute; left: 0; top: 0; width: 56px; height: 56px; opacity: 0; transition: opacity .12s; pointer-events: none; }
+  #rider.on { opacity: 1; }
+  #rider canvas { position: absolute; inset: 0; width: 56px; height: 56px; }
+  #rider div { position: absolute; left: 0; right: 0; top: 41px; text-align: center; color: var(--cream); font: 700 11px/13px "Inter Tight", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  /* A friend's hit: only the cat, what hit it and who it was. */
+  #struck { position: absolute; top: 30px; width: calc(50% - 60px); font: 700 17px/22px "Inter Tight", Inter, system-ui, sans-serif; text-shadow: 0 0 6px #000c, 0 1px 2px #000; opacity: 0; pointer-events: none; }
+  #struck div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .struck #struck { opacity: 1; }
+  .struck #time, .struck #what, .struck .keys, .struck #music, .struck #song { opacity: 0; visibility: hidden; }
+  #notch.struck { background: none; cursor: pointer; } /* what's behind shows through the scratches */
+  button:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<svg id="blob" aria-hidden="true"><path/></svg>
+<div id="rider" aria-hidden="true"><canvas width="112" height="112"></canvas><div></div></div>
+<div id="notch">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div id="time" role="timer">25:00</div>
+  <div id="clock" class="label"></div>
+  <div id="what" class="label"></div>
+  <div id="song" hidden></div>
+  <div id="music" hidden>
+    <button data-do="prev" aria-label="Previous"><svg viewBox="0 0 12 12"><path d="M1 1h2v10H1zM11 1v10L4 6z"/></svg></button>
+    <button data-do="toggle" id="play" aria-label="Pause"><svg viewBox="0 0 12 12"><path/></svg></button>
+    <button data-do="next" aria-label="Next"><svg viewBox="0 0 12 12"><path d="M9 1h2v10H9zM1 1v10l7-5z"/></svg></button>
+    <div id="title"></div>
+  </div>
+  <div id="struck" role="status"><div></div><div></div></div>
+  <div id="keys" class="keys">
+    <button id="season" title="Change season"></button>
+    <button id="pause">Break</button>
+    <button id="link">Connect</button>
+    <button id="end" aria-label="Close" title="Close">✕</button>
+  </div>
+</div>
+<script src="cat.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const BAR = Number(q.get("bar")) || 32, LEN = Number(q.get("len")) || 820;
+let W = LEN, OPEN_H = 102, side = false; // the opened size; "side" means turned to run down the left or right edge
+document.documentElement.style.setProperty("--bar", BAR + "px");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const box = $("notch"), canvas = $("scene"), ctx = canvas.getContext("2d");
+const rnd = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+
+// ---- timer: worked out from times, never counted
+let startedAt = Date.now(), banked = 0, resting = false;
+const ROUND = 25 * 60e3;
+const studied = () => Math.min(ROUND, banked + (resting ? 0 : Date.now() - startedAt));
+// Once connected, the site's timer is the one that counts, and this only shows it.
+let site = { linked: false, alone: Boolean(q.get("alone")) }; // alone: just the look, for tests, with no site to ask
+$("pause").hidden = !site.alone;
+const doing = () => !site.linked ? (!site.alone ? "none" : resting ? "break" : "studying") : site.timer?.state ?? "none";
+function msLeft() {
+  const t = site.timer;
+  if (site.alone) return ROUND - studied();
+  if (!t || t.state === "ready") return (site.focus ?? 25) * 60e3; // the round that's waiting to start
+  return Math.max(0, t.state === "paused" ? t.endsAt : t.endsAt - Date.now() - site.ahead);
+}
+function says() {
+  if (site.waiting) return "FINISH IN YOUR BROWSER";
+  if (site.away) return "CAN'T REACH THE SITE";
+  if (site.alone) return resting ? "BREAK · CAT NAP" : "STUDY · ROUND 1 OF 4";
+  if (!site.linked) return "CONNECT IT TO START";
+  const t = site.timer, name = t?.subject || "Study";
+  return { none: "READY WHEN YOU ARE", paused: "PAUSED", break: "BREAK · CAT NAP", ready: "BREAK'S OVER",
+    studying: `${name.length > 18 ? name.slice(0, 17) + "…" : name} · ROUND ${t?.round} OF 4`.toUpperCase() }[doing()];
+}
+function onTimer(now) {
+  const was = doing(); site = now;
+  const d = doing();
+  if (d !== was) kitty.setAsleep(d === "break" || d === "paused");
+  $("pause").hidden = !site.linked;
+  $("pause").textContent = { none: "Start", studying: "Pause", paused: "Resume" }[d] ?? "Study";
+  $("link").textContent = !site.linked ? "Connect" : d === "studying" || d === "paused" ? "End" : "Done";
+  $("link").hidden = site.linked && d === "none";
+  tick();
+}
+function tick() {
+  const left = Math.ceil(msLeft() / 1000);
+  $("time").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+  $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  $("what").textContent = says();
+}
+setInterval(tick, 250);
+
+// ---- open after a short hover, so passing over it does nothing
+let open = false, hoverTimer, autoHover = true, mouseIn = false;
+function setOpen(v) {
+  open = v;
+  if (v) reach(); else setTimeout(reach, 340); // let it finish closing first
+  box.classList.toggle("open", v);
+  place();
+}
+// Only real movement counts. Just after starting, the desktop can report an old mouse position that
+// isn't true any more, so "the mouse is here" on its own must never open it.
+let waiting = false;
+box.addEventListener("pointermove", (e) => {
+  if (!autoHover || slide || (!e.movementX && !e.movementY)) return;
+  mouseIn = true;
+  if (open) return clearTimeout(hoverTimer);
+  if (waiting || press) return;
+  waiting = true;
+  hoverTimer = setTimeout(() => { waiting = false; if (!press && !slide) setOpen(true); }, 250);
+});
+box.addEventListener("mouseleave", () => {
+  mouseIn = false;
+  if (!autoHover || slide) return;
+  clearTimeout(hoverTimer); waiting = false;
+  hoverTimer = setTimeout(() => { if (!hitting) setOpen(false); }, 450);
+});
+
+$("pause").onclick = () => {
+  if (site.linked) return window.notch?.timer({ none: "start", studying: "pause", paused: "resume" }[doing()] ?? "next");
+  if (resting) startedAt = Date.now(); else banked = studied();
+  resting = !resting;
+  kitty.setAsleep(resting);
+  $("pause").textContent = resting ? "Study" : "Break";
+  tick();
+};
+// ---- where it sits: anywhere along the screen's edges, dragged by hand
+const [L, R, B] = (q.get("frame") || `0,${innerWidth},${innerHeight}`).split(",").map(Number); // usable area; the top is always 0
+const FW = R - L, CORNER = 110, ARC = CORNER * Math.PI / 2, ACROSS = FW - 2 * CORNER, DOWN = B - 2 * CORNER;
+const LOOP = 2 * (ACROSS + DOWN) + 4 * ARC; // once round the screen, clockwise from the top left
+const SIDE_LEN = Math.min(LEN, B - BAR - 12); // shorter only if the screen is too low for it
+let edge = "top", along = FW / 2, press = null, slide = null;
+const thick = (o = open) => o ? OPEN_H : BAR;
+
+// It is always the same bar with its top against the edge. On the right it is turned clockwise,
+// on the left the other way, so it reads like the spine of a book. At the bottom it stands upright.
+function place(animate = true) {
+  const st = box.style, start = along - W / 2;
+  if (!animate) st.transition = "opacity .12s";
+  st.width = W + "px"; st.height = thick() + "px";
+  st.left = (edge === "right" ? R : edge === "left" ? L : L + start) + "px";
+  st.top = edge === "bottom" ? "auto" : (edge === "right" ? start : edge === "left" ? along + W / 2 : 0) + "px";
+  st.bottom = edge === "bottom" ? innerHeight - B + "px" : "auto";
+  st.transform = edge === "right" ? "rotate(90deg)" : edge === "left" ? "rotate(-90deg)" : "none";
+  if (!animate) { void box.offsetWidth; st.transition = ""; }
+}
+function area(o = open) { // where it is on the window, opened or not
+  const t = thick(o), start = along - W / 2;
+  return side ? { x: edge === "right" ? R - t : L, y: start, width: t, height: W } : { x: L + start, y: edge === "bottom" ? B - t : 0, width: W, height: t };
+}
+function within(e, a) { // keep all of it on the screen, and on the sides clear of the top bar
+  const onSide = e === "left" || e === "right", w = onSide ? SIDE_LEN : LEN;
+  return Math.max(w / 2 + (onSide ? BAR + 4 : 8), Math.min((onSide ? B : FW) - w / 2 - 8, a));
+}
+// Only this part of the window exists for the mouse; everything else belongs to what's underneath.
+function reach() { window.notch?.setShape(slide ? { x: 0, y: 0, width: innerWidth, height: innerHeight } : area()); }
+
+function setSpot(e, a) {
+  edge = e; side = e === "left" || e === "right";
+  along = within(e, a);
+  W = side ? SIDE_LEN : LEN;
+  for (const [c, on] of Object.entries({ bottom: e === "bottom" })) box.classList.toggle(c, on);
+  canvas.width = W * 2; canvas.height = OPEN_H * 2; canvas.style.width = W + "px"; canvas.style.height = OPEN_H + "px";
+  kitty.layout({ min: 40, max: W - 85, gap: [W / 2 - 115, W / 2 + 115], small: .165, restX: null });
+  balls = []; beads = []; held = null;
+  setSeason(season);
+  place(false); reach();
+  try { localStorage.setItem("spot", JSON.stringify([edge, along / (side ? B : FW)])); } catch {}
+}
+
+// Positions round the loop, and back again.
+const loopAt = (e, a) => ({ top: a - CORNER, right: ACROSS + ARC + a - CORNER, bottom: ACROSS + DOWN + 2 * ARC + FW - CORNER - a, left: 2 * ACROSS + DOWN + 3 * ARC + B - CORNER - a })[e];
+function spotAt(s) { // in a corner, the nearer edge wins
+  s = (s % LOOP + LOOP) % LOOP;
+  const legs = [["top", ACROSS, (d) => CORNER + d], ["right", DOWN, (d) => CORNER + d], ["bottom", ACROSS, (d) => FW - CORNER - d], ["left", DOWN, (d) => B - CORNER - d]];
+  for (const [e, run, pos] of legs) { if (s <= run + ARC / 2) return [e, pos(Math.min(run, s))]; s -= run + ARC; if (s < 0) s = 0; }
+  return ["top", CORNER];
+}
+const blob = $("blob"), track = blob.querySelector("path"), rider = $("rider"), riderCtx = rider.querySelector("canvas").getContext("2d");
+Object.assign(blob.style, { left: L + "px", width: FW + "px", height: B + "px" });
+{ const c = CORNER, a = (x, y) => `A${c} ${c} 0 0 1 ${x} ${y}`;
+  track.setAttribute("d", `M${c} 0H${FW - c}${a(FW, c)}V${B - c}${a(FW - c, B)}H${c}${a(0, B - c)}V${c}${a(c, 0)}Z`); track.setAttribute("pathLength", LOOP); }
+const TRUE_LOOP = track.getTotalLength(), pointAt = (s) => track.getPointAtLength(((s % LOOP + LOOP) % LOOP) / LOOP * TRUE_LOOP);
+const STEP = 8, dots = Array.from({ length: Math.ceil(LOOP / STEP) }, (_, i) => pointAt(i * STEP));
+function nearest(x, y) {
+  let best = 0, far = Infinity;
+  dots.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < far) { far = d; best = i; } });
+  return best * STEP;
+}
+
+function pickUp() {
+  slide = { s: loopAt(edge, along), held: true, len: W, thick: BAR, lean: 0, last: performance.now(), movedAt: performance.now() };
+  slide.to = slide.s;
+  clearTimeout(hoverTimer); waiting = false; setOpen(false); reach();
+  box.classList.add("gone"); blob.classList.add("on"); rider.classList.add("on");
+  track.style.stroke = SKY[season][0]; rider.lastChild.textContent = $("time").textContent;
+  kitty.layout({ min: 28, max: 28, gap: null, small: .21, restX: 28 });
+  requestAnimationFrame(glide);
+}
+const PAUSE = 700; // a pause this long (ms) counts as letting go
+function dragTo(x, y) {
+  if (!slide?.held) return;
+  if (Math.hypot(x - (slide.mx ?? x + 9), y - (slide.my ?? y)) > 2) { slide.mx = x; slide.my = y; slide.movedAt = performance.now(); }
+  slide.to = nearest(x - L, y);
+}
+addEventListener("pointerdown", () => drop(), true); // any tap or click while dragging ends it
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => drop(), true);
+function drop() {
+  if (!slide?.held) return;
+  slide.held = false;
+  const [e, a] = spotAt(slide.to);
+  slide.spot = [e, within(e, a)];
+  slide.to = loopAt(...slide.spot); slide.endLen = e === "left" || e === "right" ? SIDE_LEN : LEN;
+}
+function glide(now) {
+  if (!slide) return;
+  // Touchpads can keep "holding" after the finger lifts, so never wait only for the button.
+  if (slide.held && !slide.keep && now - slide.movedAt > PAUSE) drop();
+  const dt = Math.min(.05, (now - slide.last) / 1000), near = (rate) => still ? 1 : 1 - Math.exp(-rate * dt);
+  slide.last = now;
+  const gap = ((slide.to - slide.s) % LOOP + LOOP * 1.5) % LOOP - LOOP / 2; // the short way round, never a jump
+  const move = Math.max(-5200 * dt, Math.min(5200 * dt, gap * near(13)));
+  slide.s = (slide.s + move + LOOP) % LOOP;
+  const len = slide.held ? 250 : slide.endLen, deepness = slide.held ? 54 : BAR;
+  slide.len += (len - slide.len) * near(slide.held ? 14 : 11); slide.thick += (deepness - slide.thick) * near(12);
+  const dash = Math.max(1, slide.len - 2 * slide.thick);
+  track.style.strokeWidth = 2 * slide.thick; // the outer half falls off the screen, so it always hugs the edge
+  track.style.strokeDasharray = `${dash} ${LOOP - dash}`; track.style.strokeDashoffset = dash / 2 - slide.s;
+  const p = pointAt(slide.s), ahead = pointAt(slide.s + 2), n = Math.hypot(ahead.x - p.x, ahead.y - p.y) || 1;
+  const inX = -(ahead.y - p.y) / n, inY = (ahead.x - p.x) / n; // straight in from the edge
+  slide.lean += (Math.max(-16, Math.min(16, dt ? (p.x - (slide.px ?? p.x)) / dt * -.012 : 0)) - slide.lean) * near(8); slide.px = p.x;
+  const deep = slide.thick / 2 - 24 * Math.abs(inX * inY); // sit further into the corner while going round it
+  rider.style.transform = `translate(${L + p.x + inX * deep - 28}px, ${p.y + inY * deep - 28}px) rotate(${slide.lean}deg)`;
+  rider.style.opacity = slide.held ? "" : Math.max(0, 1 - Math.abs(slide.len - 250) / 120);
+  riderCtx.setTransform(2, 0, 0, 2, 0, 0); riderCtx.clearRect(0, 0, 56, 56);
+  kitty.update(now); kitty.draw(riderCtx, 42, 0, season, now / 1000);
+  if (!slide.held && Math.abs(gap) < 1.5 && Math.abs(len - slide.len) < 4) {
+    const spot = slide.spot; slide = null;
+    setSpot(...spot);
+    box.classList.remove("gone"); rider.classList.remove("on"); rider.style.opacity = "";
+    setTimeout(() => { if (!slide) blob.classList.remove("on"); }, 120);
+    return;
+  }
+  requestAnimationFrame(glide);
+}
+
+$("link").onclick = () => window.notch?.timer(!site.linked ? "connect" : doing() === "studying" || doing() === "paused" ? "end" : "stop");
+$("end").onclick = () => window.notch?.close();
+
+// ---- seasons
+const NAMES = ["winter", "autumn", "rain", "summer", "spring"];
+const SKY = {
+  winter: ["#0f1830", "#2b3c63"], autumn: ["#26110a", "#6b3114"], rain: ["#11181f", "#2c3b47"],
+  summer: ["#123a4c", "#b4552a"], spring: ["#14301f", "#3b6a43"],
+};
+let season, bits, flowers;
+function setSeason(name) {
+  season = NAMES.includes(name) ? name : "winter";
+  $("season").textContent = season;
+  const count = { winter: 60, autumn: 26, rain: 70, summer: 16, spring: 22 }[season] * W / 340;
+  const leaf = ["#e2711d", "#c1440e", "#f2a541", "#a63c06", "#d98324"], petal = ["#ffc2d9", "#ffe3ee", "#ff9fc4"];
+  bits = Array.from({ length: count }, () => ({
+    x: Math.random(), y: Math.random(), v: rnd(.6, 1.4), r: rnd(.8, 2.1), p: rnd(0, TAU),
+    c: (season === "autumn" ? leaf : petal)[Math.floor(Math.random() * (season === "autumn" ? 5 : 3))],
+  }));
+  const blooms = ["#ff8fb8", "#ffd166", "#fff1f6", "#c9a0ff", "#ff6f91", "#8fd8ff"];
+  flowers = Array.from({ length: W / 2.6 }, (_, i) => ({
+    x: (i + rnd(-.4, 1.4)) / (W / 2.6), tall: rnd(.25, 1), r: rnd(2.2, 4.2), p: rnd(0, TAU), c: blooms[i % blooms.length],
+  })).sort((a, b) => b.tall - a.tall);
+}
+$("season").onclick = () => setSeason(NAMES[(NAMES.indexOf(season) + 1) % NAMES.length]);
+
+const disc = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+const oval = (x, y, rx, ry, c, a = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, a, 0, TAU); ctx.fill(); };
+function leafAt(x, y, s, a, c) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c; ctx.beginPath();
+  ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * .9, s, 0); ctx.quadraticCurveTo(0, s * .9, -s, 0); ctx.fill(); ctx.restore();
+}
+function ground(h, tall, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, h);
+  for (let x = 0; x <= W; x += 10) ctx.lineTo(x, h - tall - Math.sin(x / 38) * tall * .35);
+  ctx.lineTo(W, h); ctx.fill();
+}
+function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, SKY[season][0]); g.addColorStop(1, SKY[season][1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, h);
+  const fall = (b, speed) => ((b.y + t * speed * b.v) % 1.15) * (h + 8) - 6;
+
+  if (season === "winter") {
+    for (const b of bits) disc(b.x * W + Math.sin(t * .8 + b.p) * 6, fall(b, .11), b.r, "#fffc");
+    ground(h, 3 + 7 * k, "#eef4ff");
+  } else if (season === "autumn") {
+    for (const b of bits) leafAt(b.x * W + Math.sin(t + b.p) * 14, fall(b, .1), 3 + b.r, t * b.v + b.p, b.c);
+    ground(h, 2 + 4 * k, "#4a1f0c");
+    bits.forEach((b, i) => leafAt((i + .5) / bits.length * W, h - 2 - 4 * k, 5, b.p, b.c));
+  } else if (season === "rain") {
+    ctx.strokeStyle = "#a9d3eebb"; ctx.lineWidth = 1; ctx.beginPath();
+    for (const b of bits) { const x = b.x * (W + 20), y = fall(b, .95); ctx.moveTo(x, y); ctx.lineTo(x - 2.5, y + 8); }
+    ctx.stroke();
+    ground(h, 1 + 3 * k, "#3d5a6c");
+    ctx.strokeStyle = "#cfe8f799";
+    bits.slice(0, 12).forEach((b) => {
+      const a = (t * b.v + b.p) % 1; ctx.globalAlpha = 1 - a; ctx.beginPath();
+      ctx.ellipse(b.x * W, h - 2, 1 + a * 8, .5 + a * 1.8, 0, 0, TAU); ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+  } else if (season === "summer") {
+    const sx = W * .78, sy = h - 4, glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, 70);
+    glow.addColorStop(0, "#ffd27acc"); glow.addColorStop(1, "#ffd27a00");
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, h);
+    disc(sx, sy, 10 + 12 * k, "#ffcf6b");
+    for (let r = 0; r < 2; r++) {
+      ctx.fillStyle = r ? "#0e4a5c" : "#1a6d80"; ctx.beginPath(); ctx.moveTo(0, h);
+      for (let x = 0; x <= W; x += 5) ctx.lineTo(x, h - (4 + 7 * k) * (r ? .55 : 1) + Math.sin(x / 13 + t * (r ? 1.4 : -1) + r) * 1.4);
+      ctx.lineTo(W, h); ctx.fill();
+    }
+    for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
+  } else {
+    ground(h, 2 + 5 * k, "#1f4a2b");
+    const size = .55 + .45 * k;
+    for (const f of flowers) {
+      const x = f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, top = h - (3 + f.tall * (7 + 21 * k)), r = f.r * size;
+      ctx.strokeStyle = "#7fc27a"; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(f.x * W, h); ctx.quadraticCurveTo(f.x * W, (h + top) / 2, x, top); ctx.stroke();
+      for (let i = 0; i < 5; i++) { const a = f.p + i / 5 * TAU; disc(x + Math.cos(a) * r * .8, top + Math.sin(a) * r * .8, r * .66, f.c); }
+      disc(x, top, r * .5, f.c === "#ffd166" ? "#c1440e" : "#ffd166");
+    }
+    for (const b of bits) leafAt(b.x * W + Math.sin(t * .9 + b.p) * 16, fall(b, .07), 2.4, t * b.v + b.p, b.c);
+  }
+}
+
+// ---- the cat
+const kitty = createNotchCat({ still, min: 40, max: W - 85, gap: [W / 2 - 115, W / 2 + 115] });
+// ---- music: whatever the computer is playing, from an app or a browser tab
+function onMusic(m) {
+  $("music").hidden = !m; $("song").hidden = !m?.playing;
+  kitty.setMusic(Boolean(m), Boolean(m?.playing));
+  if (!m) return;
+  $("song").textContent = "\u266a " + m.title;
+  $("title").textContent = m.title;
+  $("title").title = [m.title, m.artist].filter(Boolean).join(" · "); // the artist shows on hover
+  $("play").querySelector("path").setAttribute("d", m.playing ? "M2 1h3v10H2zM7 1h3v10H7z" : "M2 1v10l9-5z");
+  $("play").setAttribute("aria-label", m.playing ? "Pause" : "Play");
+  document.querySelector("[data-do=prev]").disabled = !m.prev;
+  document.querySelector("[data-do=next]").disabled = !m.next;
+}
+for (const b of document.querySelectorAll("[data-do]")) b.onclick = () => window.notch?.music(b.dataset.do);
+window.notch?.onMusic(onMusic);
+window.notch?.onTimer(onTimer);
+window.notch?.onHits((hits) => strike(hits));
+
+// the mouse, measured along and into the bar whichever way it is turned
+const at = (e) => {
+  const start = along - W / 2;
+  if (edge === "right") return [e.clientY - start, R - e.clientX];
+  if (edge === "left") return [along + W / 2 - e.clientY, e.clientX - L];
+  return [e.clientX - L - start, edge === "bottom" ? e.clientY - B + box.offsetHeight : e.clientY];
+};
+// Watched on the whole window, so a quick pull that leaves the notch at once still counts.
+addEventListener("pointermove", (e) => {
+  if (press && e.buttons === 0) press = null;
+  if (press && !slide && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) { press = null; box.setPointerCapture(e.pointerId); pickUp(); }
+  if (slide?.held && e.buttons === 0) drop(); // the button came up without us being told
+  else if (slide) dragTo(e.clientX, e.clientY);
+});
+box.addEventListener("pointermove", (e) => {
+  if (!slide) kitty.pointer(...at(e), box.offsetHeight, Math.abs(e.movementX) + Math.abs(e.movementY));
+});
+box.addEventListener("pointerleave", () => kitty.leave());
+box.addEventListener("pointerdown", (e) => {
+  if (slide) return;
+  if (act) return skip(); // a tap skips a hit
+  // Pressing a button still clicks it, but pulling on it moves the notch like anywhere else.
+  if (e.target.closest("button")) { press = { x: e.clientX, y: e.clientY, button: true }; return; }
+  const [x, y] = at(e);
+  box.setPointerCapture(e.pointerId);
+  const onCat = kitty.over(x, y, box.offsetHeight);
+  // Down in the snow you scoop a snowball; anywhere else you pick up the notch.
+  if (season === "winter" && open && !still && !onCat && (y > OPEN_H - 26 || balls.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8))) grab(x, y);
+  else press = { x: e.clientX, y: e.clientY, onCat };
+});
+box.addEventListener("pointermove", (e) => held && drag(...at(e)));
+for (const type of ["pointerup", "pointercancel"]) box.addEventListener(type, () => {
+  if (held) toss();
+  if (slide) drop(); else if (press?.onCat) kitty.pet(); else if (press && !press.button && !open) setOpen(true); // a click opens it too
+  press = null;
+});
+
+// ---- rain collects on the notch like on a window: beads grow, join up and run down
+let beads = [];
+function rainStep(dt, h, k) {
+  if (season !== "rain") { beads = []; return; }
+  const most = Math.floor(W / 9), big = 2.8 + 2.4 * k; // how large a bead gets before it runs
+  if (!still || !beads.length) for (let n = still ? most : 1; n > 0; n--)
+    if (beads.length < most && Math.random() < (still ? 1 : .35)) beads.push({ x: rnd(4, W - 4), y: rnd(2, h - 3), r: rnd(.9, still ? big : 2), v: 0, trail: [] });
+  for (const b of beads) {
+    if (b.r < big) b.r += dt * rnd(.1, .7);
+    else b.v = Math.min(70, b.v + 60 * dt);
+    if (!b.v) continue;
+    b.y += b.v * dt; b.x += Math.sin(b.y * .35 + b.r) * .25;
+    b.trail.push([b.x, b.y]); if (b.trail.length > 14) b.trail.shift();
+    for (const o of beads) if (o !== b && !o.gone && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r) { o.gone = true; b.r = Math.min(big + 1.5, Math.hypot(b.r, o.r * .7)); }
+    if (b.y > h + b.r) b.gone = true;
+  }
+  beads = beads.filter((b) => !b.gone && b.y < h + 6);
+}
+function drawRain() {
+  for (const b of beads) {
+    b.trail.forEach(([x, y], i) => disc(x, y, b.r * .45 * i / b.trail.length, "#cfe8f726"));
+    const tall = 1 + Math.min(.5, b.v / 90);
+    oval(b.x, b.y, b.r, b.r * tall, "#0b141b66"); oval(b.x, b.y + b.r * .12, b.r * .86, b.r * .86 * tall, "#c9e6f7b8");
+    oval(b.x, b.y - b.r * .2, b.r * .6, b.r * .5, "#2c3b4799"); disc(b.x - b.r * .3, b.y - b.r * .38 * tall, Math.max(.45, b.r * .26), "#ffffffee");
+  }
+}
+
+// ---- snowballs: press the snow to scoop one, roll it to grow it, let go to throw
+let balls = [], puffs = [], held = null, chaseAt = 0;
+const MAX_R = 15;
+function grab(x, y) {
+  held = balls.find((b) => Math.hypot(b.x - x, b.y - y) < b.r + 8);
+  if (!held) { held = { x, y, vx: 0, vy: 0, r: 5, turn: 0 }; balls.push(held); if (balls.length > 5) balls.shift(); }
+  Object.assign(held, { held: true, vx: 0, vy: 0, at: performance.now() });
+}
+function drag(x, y) {
+  const now = performance.now(), dt = Math.max(.008, (now - held.at) / 1000), dx = x - held.x, dy = y - held.y;
+  held.vx += (dx / dt - held.vx) * .4; held.vy += (dy / dt - held.vy) * .4;
+  if (y > OPEN_H - 28) held.r = Math.min(MAX_R, held.r + Math.hypot(dx, dy) * .035); // only grows while rolling in snow
+  Object.assign(held, { x, y, at: now, turn: held.turn + dx / held.r });
+}
+function toss() {
+  if (performance.now() - held.at > 90) held.vx = held.vy = 0; // it was held still, so just drop it
+  held.vx = Math.max(-900, Math.min(900, held.vx)); held.vy = Math.max(-700, Math.min(700, held.vy));
+  held.held = false; held.at = performance.now(); held = null; chaseAt = performance.now() + 900;
+}
+function burst(b) {
+  for (let i = 0; i < 14; i++) puffs.push({ x: b.x, y: b.y, vx: rnd(-90, 90) + b.vx * .12, vy: rnd(-130, 20), r: rnd(1, b.r * .3), life: 1 });
+  balls = balls.filter((o) => o !== b);
+}
+function snowStep(dt, h, k, now) {
+  if (season !== "winter") { balls = []; puffs = []; held = null; return; }
+  const cat = kitty.state();
+  for (const b of [...balls]) {
+    if (!b.held) {
+      const floor = h - 4 - 4 * k - b.r * (.45 + .55 * k);
+      b.vy += 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.turn += b.vx * dt / b.r;
+      if (b.y >= floor) { b.y = floor; b.vy = b.vy > 90 ? -b.vy * .32 : 0; b.vx *= Math.exp(-1.6 * dt); if (Math.abs(b.vx) < 4) b.vx = 0; }
+      if (b.x < b.r || b.x > W - b.r) { b.x = Math.max(b.r, Math.min(W - b.r, b.x)); b.vx *= -.5; }
+      const fast = Math.hypot(b.vx, b.vy) > 260;
+      if (fast && kitty.over(b.x, b.y, h)) { burst(b); kitty.bonk(); continue; }
+      if (now - b.at > 45e3) { b.r -= dt * 2; if (b.r < 3) balls = balls.filter((o) => o !== b); } // melts
+    }
+    if (b.held || b.vx) kitty.look(b.x, b.y, h);
+  }
+  puffs = puffs.filter((p) => (p.life -= dt * 1.7) > 0);
+  for (const p of puffs) { p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  const toy = balls.filter((b) => !b.held && Math.abs(b.vx) < 30).sort((a, b) => Math.abs(a.x - cat.x) - Math.abs(b.x - cat.x))[0];
+  if (toy && now > chaseAt && kitty.chase(toy, (dir) => { toy.vx = dir * rnd(110, 210); toy.vy = -60; toy.at = performance.now(); })) chaseAt = now + 4000 + rnd(0, 3000);
+}
+function drawSnow(k) {
+  for (const b of balls) {
+    const r = b.r * (.45 + .55 * k);
+    disc(b.x, b.y, r, "#ffffff"); oval(b.x + r * .18, b.y + r * .3, r * .72, r * .6, "#d5e2f7");  disc(b.x - r * .12, b.y - r * .12, r * .78, "#ffffff");
+    for (let i = 0; i < 3; i++) disc(b.x + Math.cos(b.turn + i * 2.1) * r * .55, b.y + Math.sin(b.turn + i * 2.1) * r * .55, r * .11, "#c3d4ef");
+  }
+  for (const p of puffs) { ctx.globalAlpha = Math.max(0, p.life); disc(p.x, p.y, p.r, "#fff"); }
+  ctx.globalAlpha = 1;
+}
+
+// ---- a friend's hit: the cat takes it, one after another if there are several
+const DID = { bonk: "bonked you", scratch: "scratched you", slipper: "threw a slipper at you" };
+const WINDUP = 620; // ms from the start of a hit until it lands
+let hitting = false, act = null, hits = [], skip = () => {};
+const nap = (ms) => new Promise((r) => { skip = r; setTimeout(r, ms); });
+async function strike(more) {
+  hits.push(...more);
+  if (hitting) return;
+  hitting = true;
+  do {
+    while (slide) await nap(200); // it's being carried somewhere
+    const h = hits.shift(); if (!h) break;
+    const { x } = kitty.state(), left = x < W / 2, from = left ? 1 : -1, wait = open ? 80 : 380;
+    setOpen(true); box.classList.add("struck");
+    const [who, then] = $("struck").children; who.textContent = then.textContent = "";
+    Object.assign($("struck").style, { left: left ? "50%" : "16px", right: "auto", textAlign: left ? "left" : "right" });
+    const mine = act = { kind: h.kind, x, from, at: performance.now() + wait + WINDUP };
+    kitty.hit(h.kind, wait + WINDUP, from);
+    await nap(wait + WINDUP);
+    if (act === mine) { who.textContent = `${h.name.length > 20 ? h.name.slice(0, 19).trim() + "…" : h.name} ${DID[h.kind]}.`; then.textContent = "Go study!"; await nap(hits.length ? 2600 : 5200); }
+    act = null;
+    if (!hits.length) { box.classList.remove("struck"); while (mouseIn && !hits.length) await nap(300); if (!hits.length) { setOpen(false); await nap(360); } }
+  } while (hits.length);
+  hitting = false; window.notch?.hitsOver();
+}
+function stopHits() { hits = []; mouseIn = false; if (act) act = null; box.classList.remove("struck"); skip(); }
+
+const HAMMER = [[new Path2D("M0 8V-46"), 6.5, "#c98a5e"]], SLIPPER = new Path2D("M0-46C17-46 25-32 23-14C21 0 17 6 18 18C19 36 14 46 0 46C-14 46-19 36-18 18C-17 6-21 0-23-14C-25-32-17-46 0-46Z"), STRAP = new Path2D("M-20-6C-12-18-4-22 0-30C4-22 12-18 20-6");
+const DARK = "#0d0705", mixed = (a, b, k) => a + (b - a) * k, part = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+function edged(path, width) { ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#fff9f7"; ctx.lineWidth = width + 3; ctx.stroke(path); ctx.strokeStyle = DARK; ctx.lineWidth = width; ctx.stroke(path); }
+function pawAt(x, y, r) { disc(x, y, r + 1.5, "#fff9f7"); disc(x, y, r, DARK); }
+function burstAt(x, y, word, u) { // the comic-book star with the word in it
+  const grow = u < .12 ? .4 + u / .12 * .75 : 1.15 - .15 * part(u, .12, .22), fade = 1 - part(u, 1.1, 1.4); if (fade <= 0) return;
+  ctx.save(); ctx.globalAlpha = fade; ctx.translate(x, y); ctx.rotate(-.1); ctx.scale(grow, grow);
+  ctx.font = '800 15px "Inter Tight", Inter, system-ui, sans-serif'; const w = ctx.measureText(word).width / 2 + 12;
+  ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, s = i % 2 ? .74 : 1.06; ctx.lineTo(Math.cos(a) * w * s, Math.sin(a) * 19 * s); } ctx.closePath();
+  ctx.fillStyle = "#ff5610"; ctx.strokeStyle = "#fff9f7"; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = DARK; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(word, 0, .5); ctx.restore();
+}
+function drawHit(now, h) {
+  if (!act) return;
+  const { kind, x, from } = act, t = still ? 60 : now - act.at, u = t / 1000, top = h - 61; // top: of the cat's head
+  if (t < -WINDUP) return;
+  if (kind === "bonk") { // someone's paw comes down from above with a hammer
+    const arrive = 1 - (1 - part(t, -WINDUP, -330)) ** 3, turn = t < -130 ? mixed(.25, .75, part(t, -330, -130)) : t < 0 ? mixed(.75, -1.5, part(t, -130, 0) ** 2) : -1.5 + 1.15 * part(t, 70, 300) ** .7;
+    const leave = part(t, 620, 900) ** 2, px = x + from * 42, py = top + 8 - 74 * (1 - arrive + leave);
+    const arm = new Path2D(`M${px} ${py}Q${px + from * 26} ${py - 22} ${px + from * 22} ${py - 110}`); edged(arm, 13);
+    ctx.save(); ctx.translate(px, py); ctx.scale(from * .62, .62); ctx.rotate(turn);
+    for (const [p, w, c] of HAMMER) { ctx.lineCap = "round"; ctx.strokeStyle = "#fff9f7"; ctx.lineWidth = w + 4; ctx.stroke(p); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(p); }
+    ctx.beginPath(); ctx.roundRect(-31, -74, 62, 32, 7); ctx.fillStyle = "#ff5610"; ctx.strokeStyle = DARK; ctx.lineWidth = 2.5; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-19, -74); ctx.lineTo(-19, -42); ctx.moveTo(19, -74); ctx.lineTo(19, -42); ctx.stroke(); ctx.restore();
+    pawAt(px, py, 8);
+  } else if (kind === "slipper") { // it comes spinning from the far side, and bounces off
+    const start = from > 0 ? W + 30 : -30, hitX = x + from * 17, hitY = top + 18, k = part(t, -WINDUP, 0), b = Math.max(0, u);
+    const sx = t < 0 ? mixed(start, hitX, k) : hitX + from * 95 * b, sy = t < 0 ? mixed(6, hitY, k) - Math.sin(k * Math.PI) * 14 : hitY - 120 * b + 330 * b * b;
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(from * (t < 0 ? -k * 9.6 : -9.6 + b * 5)); ctx.scale(.42, .42);
+    ctx.fillStyle = "#ff5610"; ctx.strokeStyle = DARK; ctx.lineWidth = 3; ctx.fill(SLIPPER); ctx.stroke(SLIPPER); ctx.strokeStyle = "#fff9f7"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.stroke(STRAP); ctx.restore();
+  } else { // a big paw reaches in, digs in beside the cat and tears the notch on its way out
+    const a = [x - from * 46, h - 14], b = [x + from * 150, 4], rip = part(t, 0, 330) ** 1.6, gone = part(t, 330, 520), shut = 1 - part(t, 1900, 2300);
+    const dir = Math.atan2(b[1] - a[1], b[0] - a[0]), len = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -Math.sin(dir), ny = Math.cos(dir);
+    if (t > 0 && shut > 0) {
+      const slit = (grow) => { for (const off of [-19, 0, 19]) { // thin at both ends, a little ragged
+        ctx.beginPath(); ctx.save(); ctx.translate(a[0] + nx * off, a[1] + ny * off); ctx.rotate(dir);
+        for (let i = 0; i <= 40; i++) { const s = i <= 20 ? i / 20 : (40 - i) / 20, side = i <= 20 ? -1 : 1; ctx.lineTo(s * len * rip, side * (Math.sin(s * Math.PI) ** .6 * 5.2 * shut + grow) * (1 + .28 * Math.sin(i * 2.7 + off))); }
+        ctx.closePath(); ctx.restore(); ctx.fill(); } };
+      ctx.fillStyle = "#fff9f7"; slit(1.3); ctx.globalCompositeOperation = "destination-out"; slit(0); ctx.globalCompositeOperation = "source-over";
+    }
+    if (gone < 1) {
+      const reach = 1 - (1 - part(t, -WINDUP, -300)) ** 3, dig = part(t, -140, 0) ** 2, along = t < 0 ? mixed(1.15, .3, reach) - .3 * dig + .06 * part(t, -300, -140) * (1 - dig) : rip * 1.02 + gone * .5;
+      ctx.save(); ctx.translate(a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along); ctx.rotate(dir);
+      edged(new Path2D("M26 0H400"), 30);
+      for (const [cx, cy] of [[14, -19], [7, 0], [14, 19]]) { ctx.beginPath(); ctx.moveTo(cx - 3, cy - 5); ctx.quadraticCurveTo(cx - 13, cy - 4, cx - 16, cy); ctx.quadraticCurveTo(cx - 10, cy + 2, cx - 3, cy + 5); ctx.fillStyle = "#fff9f7"; ctx.fill(); }
+      for (const pass of [1.5, 0]) { const c = pass ? "#fff9f7" : DARK; oval(33, 0, 25 + pass, 25 + pass, c); for (const [cx, cy] of [[16, -19], [9, 0], [16, 19]]) disc(cx, cy, 9.5 + pass, c); }
+      ctx.restore();
+    }
+  }
+  if (t < 0) return;
+  burstAt(Math.max(62, Math.min(W - 62, x - from * 66)), 24, { bonk: "BONK!", slipper: "SMACK!", scratch: "RIIIP!" }[kind], u);
+  if (kind !== "scratch" && u > .2 && u < 2.1) for (let i = 0; i < 3; i++) { // seeing stars
+    const a = u * 5 + i * TAU / 3; ctx.globalAlpha = Math.min(1, (u - .2) * 5, (2.1 - u) * 4); ctx.fillStyle = "#ffd166"; ctx.font = "12px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("\u2605", x + Math.cos(a) * 24, top + 3 + Math.sin(a) * 6);
+  }
+  ctx.globalAlpha = 1; ctx.textAlign = "start";
+}
+
+// ponytail: 30 redraws a second is smooth enough here and easier on the battery
+let last = 0;
+function frame(now) {
+  if (!slide && now - last > (act ? 12 : open ? 32 : 48)) { // calmer while small
+    const dt = Math.min(.05, (now - last) / 1000);
+    last = now;
+    const h = box.offsetHeight, grown = (h - BAR) / (OPEN_H - BAR);
+    const k = Math.max(0, Math.min(1, grown)), t = still ? 1 : now / 1000;
+    ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, W, OPEN_H);
+    const jolt = act && !still ? Math.exp(-Math.max(0, now - act.at) / 110) * (now > act.at) : 0;
+    if (jolt > .01) { ctx.translate(W / 2, h / 2); ctx.scale(1 + jolt * .1, 1 + jolt * .1); ctx.translate(-W / 2, -h / 2 + Math.sin(now / 18) * 4 * jolt); }
+    scene(t, h, k); kitty.update(now); kitty.draw(ctx, h, k, season, now / 1000); snowStep(dt, h, k, now); drawSnow(k); rainStep(dt, h, k); drawRain(); drawHit(now, h);
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", () => { if (!slide) { place(false); reach(); } }); // the window reaches full size just after loading
+let saved = null; // starts at the top, then remembers where you left it
+try { saved = JSON.parse(localStorage.getItem("spot")); } catch {}
+setSeason(q.get("season"));
+if (Array.isArray(saved) && ["top", "right", "bottom", "left"].includes(saved[0]) && saved[1] >= 0 && saved[1] <= 1) setSpot(saved[0], saved[1] * (/left|right/.test(saved[0]) ? B : FW));
+else setSpot("top", (Number(q.get("middle")) || innerWidth / 2) - L); // the middle of the screen, where the clock is
+tick(); requestAnimationFrame(frame);
+</script>
+</html>

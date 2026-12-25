@@ -1,0 +1,29 @@
+// A stand-in for Google's sign-in, Google Classroom, the web search and the AI, for trying the site without real accounts. Never used by the real site.
+import { createServer } from "node:http";
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"), notes = new Map();
+createServer((req, res) => {
+  const u = new URL(req.url, "http://localhost:4999");
+  if (u.pathname === "/auth") {
+    const code = (u.searchParams.get("scope").includes("classroom") ? "class" : "") + String(Math.random()).slice(2); notes.set(code, u.searchParams.get("nonce"));
+    const back = new URL(u.searchParams.get("redirect_uri")); back.searchParams.set("code", code); back.searchParams.set("state", u.searchParams.get("state"));
+    return res.writeHead(302, { location: back.href }).end();
+  }
+  let body = ""; req.on("data", (d) => (body += d)).on("end", () => {
+    const json = (o) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
+    const form = new URLSearchParams(body), at = (days) => { const d = new Date(Date.now() + days * 864e5); return { dueDate: { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }, dueTime: { hours: 18, minutes: 29 } }; };
+    if (form.get("code")?.startsWith("class") || form.get("grant_type") === "refresh_token") return json({ access_token: "a", refresh_token: form.has("code") ? "r" : undefined, scope: "https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly" });
+    if (u.pathname === "/revoke") return json({});
+    if (u.pathname === "/v1/courses") return json({ courses: [{ id: "1", name: "Data Structures (15B11CI311)" }, { id: "2", name: "Physics Lab" }] });
+    if (u.pathname.endsWith("/studentSubmissions")) return json({ studentSubmissions: [{ courseWorkId: "a", state: "CREATED" }, { courseWorkId: "b", state: "TURNED_IN" }] });
+    if (u.pathname === "/v1/courses/1/courseWork") return json({ courseWork: [{ id: "a", title: "Assignment 4: balanced trees", alternateLink: "https://classroom.google.com/c/1/a/a", ...at(1) }, { id: "b", title: "Already handed in", ...at(2) }, { id: "c", title: "Quiz 2 on hashing", alternateLink: "https://classroom.google.com/c/1/a/c", ...at(-2) }] });
+    if (u.pathname === "/v1/courses/2/courseWork") return json({ courseWork: [{ id: "d", title: "Lab report: diffraction", alternateLink: "https://classroom.google.com/c/2/a/d", ...at(6) }, { id: "e", title: "No due date" }] });
+    if (u.pathname === "/search") return json({ results: ["Syllabus and exam pattern", "A free course with exercises", "Past papers with answers"].map((title, i) => ({ title, url: `https://example.com/${i + 1}`, content: title })) });
+    if (u.pathname === "/v1/chat/completions") {
+      const n = Number(/exactly (\d+) days/.exec(JSON.parse(body).messages[1].content)[1]), about = ["Limits and continuity", "Derivatives from scratch", "Chain rule and practice", "Curve sketching", "Integrals", "Integration by parts", "Revision and a past paper"];
+      const days = Array.from({ length: n }, (_, i) => ({ topic: about[i % 7], task: "Read the chapter, then solve ten problems without looking at the answers.", sources: [(i % 3) + 1] }));
+      return setTimeout(() => json({ choices: [{ message: { content: JSON.stringify({ note: "This fits if you keep to the daily time. Check your exam date with your college.", days }) } }] }), 2500);
+    }
+    const nonce = notes.get(form.get("code"));
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id_token: [b64({}), b64({ iss: "https://accounts.google.com", aud: "test-client", exp: Date.now() / 1000 + 600, nonce, sub: "g1", email: "googler@example.com", email_verified: true, name: "Googler" }), "x"].join(".") }));
+  });
+}).listen(4999, "127.0.0.1");

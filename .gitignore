@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.data/
+dist/
+notch/shots/
+__pycache__/
+.env*
+!.env.example
+*.log

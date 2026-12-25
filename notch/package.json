@@ -1,0 +1,67 @@
+{
+  "name": "bonk-club",
+  "private": true,
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "scripts": {
+    "start": "electron . --ozone-platform=x11",
+    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && dbus-run-session -- python3 test_music.py",
+    "build": "electron-builder --linux deb"
+  },
+  "productName": "Bonk Club",
+  "version": "1.0.0",
+  "description": "Your study timer and a cat, in the top bar.",
+  "author": "Bonk Club",
+  "homepage": "http://localhost:3000",
+  "build": {
+    "appId": "club.bonk.notch",
+    "asar": false,
+    "npmRebuild": false,
+    "files": [
+      "main.js",
+      "app-parts.js",
+      "link.js",
+      "preload.js",
+      "cat.js",
+      "notch.html",
+      "music.py",
+      "over-bar.py",
+      "full-screen.py",
+      "tray.png"
+    ],
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "icon": "icon.png",
+      "category": "Utility",
+      "maintainer": "Bonk Club",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ],
+      "synopsis": "Your study timer and a cat, in the top bar"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libx11-6",
+        "python3",
+        "python3-gi"
+      ]
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
+  }
+}

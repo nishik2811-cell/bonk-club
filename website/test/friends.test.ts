@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { localDb, SCHEMA, type Query } from "../lib/db.ts";
+import * as a from "../lib/auth.ts";
+import * as f from "../lib/friends.ts";
+import * as g from "../lib/goals.ts";
+import * as t from "../lib/timer.ts";
+
+let q: Query, n = 0;
+before(async () => { q = await localDb(); });
+const DAY = new Date().toISOString().slice(0, 10), NOON = new Date(DAY + "T12:00:00Z");
+async function person(name = "T") {
+  const id = String(await a.register(q, { name, email: `f${++n}@secret.example`, password: "test horse 42", timeZone: "UTC" }));
+  await q("update users set email_verified_at = now() where id = $1", [id]);
+  return id;
+}
+const link = async (me: string, them: string) => (await f.personByUsername(q, me, (await q("select username from users where id = $1", [them]))[0].username))!.link;
+const befriend = async (x: string, y: string) => { await f.ask(q, x, y); await f.accept(q, y, x); };
+const now = async (me: string, them: string) => (await f.friendsNow(q, me, "UTC", NOON)).find((p) => p.id === them);
+const gym = async (u: string) => { await g.addGoal(q, u, DAY, { title: "Gym", days: 127, targetMinutes: null }); return (await g.dayItems(q, u, DAY))[0].id; };
+
+test("ask, accept, unfriend", async () => {
+  const x = await person(), y = await person();
+  await f.ask(q, x, y); await f.ask(q, x, y);
+  assert.deepEqual([await link(x, y), await link(y, x)], ["asked", "asking"]);
+  await f.accept(q, x, y); // you can't accept your own request
+  assert.equal(await link(x, y), "asked");
+  await f.accept(q, y, x);
+  assert.deepEqual([await link(x, y), await link(y, x)], ["friend", "friend"]);
+  await f.unfriend(q, y, x);
+  assert.equal(await link(x, y), "none");
+});
+test("asking each other makes you friends, also at the same moment", async () => {
+  const x = await person(), y = await person();
+  await Promise.all([f.ask(q, x, y), f.ask(q, y, x)]);
+  assert.equal(await link(x, y), "friend");
+});
+test("being declined isn't announced and can't be asked again, but the other person can still ask", async () => {
+  const x = await person(), y = await person();
+  await f.ask(q, x, y); await f.decline(q, y, x);
+  assert.deepEqual([await link(x, y), await link(y, x)], ["asked", "none"]);
+  await f.ask(q, x, y);
+  assert.equal((await f.requests(q, y)).theirs.length, 0);
+  await f.accept(q, y, x);
+  assert.equal(await link(x, y), "asked", "an old request can't be accepted after declining");
+  await f.ask(q, y, x);
+  assert.deepEqual([await link(x, y), await link(y, x)], ["asking", "asked"], "it needs their yes again");
+  await f.accept(q, x, y);
+  assert.equal(await link(x, y), "friend");
+});
+test("nobody can ask themselves or someone who never confirmed", async () => {
+  const x = await person(), y = await person();
+  await q("update users set email_verified_at = null where id = $1", [y]);
+  await f.ask(q, x, x); await f.ask(q, x, y);
+  assert.equal((await f.requests(q, x)).yours.length, 0);
+});
+test("search finds names and usernames, never emails", async () => {
+  const x = await person("Searcher"), y = await person("Zubin Rao");
+  assert.equal(await a.setUsername(q, y, "zub_99"), null);
+  assert.deepEqual((await f.search(q, x, "zubin")).map((p) => p.id), [y]);
+  assert.deepEqual((await f.search(q, x, "@ZUB_9")).map((p) => p.id), [y]);
+  assert.deepEqual(Object.keys((await f.search(q, x, "zubin"))[0]).sort(), ["id", "link", "name", "username"]);
+  for (const s of ["secret.example", "f1@", "%%", "__", "z", " "]) assert.deepEqual(await f.search(q, x, s), [], s);
+});
+test("a chosen username can't block a new person's first one", async () => {
+  const x = await person("Asha"), next = Number(x) + 1;
+  assert.equal(await a.setUsername(q, x, `asha${next}`), null);
+  assert.ok(await a.setUsername(q, x, `asha-${next}`), "a dash can't be typed");
+  assert.equal(await person("Asha"), String(next));
+});
+test("strangers and people still waiting for a yes see nothing and can't hit", async () => {
+  const x = await person(), stranger = await person(), asked = await person();
+  await gym(stranger); await gym(asked); await f.ask(q, x, asked);
+  assert.deepEqual(await f.friendsNow(q, x, "UTC", NOON), []);
+  assert.equal(await f.hit(q, x, "UTC", stranger, "bonk", NOON), "gone");
+  assert.equal(await f.hit(q, x, "UTC", asked, "bonk", NOON), "gone");
+  assert.equal(await f.hit(q, x, "UTC", x, "bonk", NOON), "gone");
+});
+test("one hit a day, only while something is unfinished", async () => {
+  const x = await person("Asha"), y = await person();
+  await befriend(x, y);
+  assert.equal((await now(x, y))!.cant, "done", "nothing set, nothing to hit for");
+  const id = await gym(y);
+  assert.equal(await f.hit(q, x, "UTC", y, "slipper", NOON), null);
+  assert.equal(await f.hit(q, x, "UTC", y, "bonk", NOON), "already");
+  assert.equal((await f.waiting(q, y)).hits, 1);
+  const [one, two] = await Promise.all([f.takeHits(q, y), f.takeHits(q, y)]);
+  assert.equal(one.length + two.length, 1, "it plays once");
+  assert.deepEqual({ ...[...one, ...two][0], id: "" }, { id: "", kind: "slipper", name: "Asha" });
+  await g.tick(q, y, DAY, DAY, id, true);
+  assert.equal((await now(x, y))!.cant, "done");
+});
+test("nobody gets hit while studying, and hitting back waits until your own day is done", async () => {
+  const x = await person(), y = await person();
+  await befriend(x, y);
+  await g.addGoal(q, y, DAY, { title: "Study", days: 127, targetMinutes: 60 });
+  const study = (await g.myGoals(q, y, DAY))[0].id, mine = await gym(x);
+  await t.startRound(q, y, DAY, study, "Maths");
+  const f1 = (await now(x, y))!;
+  assert.deepEqual([f1.cant, f1.doing, f1.subject, f1.left], ["studying", "studying", "Maths", 25]);
+  assert.equal(await f.hit(q, x, "UTC", y, "scratch", NOON), "studying");
+  await t.endRound(q, y);
+  assert.equal(await f.hit(q, y, "UTC", x, "scratch", NOON), null);
+  assert.equal(await f.hit(q, x, "UTC", y, "scratch", NOON), "yours");
+  await g.tick(q, x, DAY, DAY, mine, true);
+  assert.equal(await f.hit(q, x, "UTC", y, "scratch", NOON), null);
+});
+test("friends with something going on come first, so a long list can be cut short", async () => {
+  const x = await person(), idle = await person("Aa"), busy = await person("Zz"), studying = await person("Zzz");
+  for (const p of [idle, busy, studying]) await befriend(x, p);
+  await gym(busy); await g.addGoal(q, studying, DAY, { title: "Study", days: 127, targetMinutes: 60 });
+  await t.startRound(q, studying, DAY, (await g.myGoals(q, studying, DAY))[0].id, "");
+  assert.deepEqual((await f.friendsNow(q, x, "UTC", NOON)).map((p) => p.id), [studying, busy, idle]);
+});
+test("old hits, and hits from someone you've unfriended, don't play", async () => {
+  const x = await person(), y = await person(), z = await person();
+  for (const p of [x, z]) { await befriend(p, y); }
+  await gym(y);
+  await f.hit(q, x, "UTC", y, "bonk", NOON); await f.hit(q, z, "UTC", y, "bonk", NOON);
+  await q("update pokes set created_at = now() - interval '3 days' where from_id = $1", [x]);
+  await f.unfriend(q, y, z);
+  assert.deepEqual(await f.takeHits(q, y), []);
+});
+
+test("the notch hears of a hit once, and the site still plays it", async () => {
+  const x = await person("Asha"), y = await person(), z = await person(), gone = await person(), more = [await person(), await person()];
+  for (const p of [x, z, gone, ...more]) await befriend(p, y);
+  await gym(y);
+  await f.hit(q, x, "UTC", y, "bonk", NOON);
+  const [one, two] = await Promise.all([f.tellHits(q, y), f.tellHits(q, y)]);
+  assert.deepEqual([...one, ...two].map((h) => [h.kind, h.name]), [["bonk", "Asha"]]);
+  assert.equal((await f.takeHits(q, y)).length, 1, "the site hasn't played it yet");
+  await f.hit(q, z, "UTC", y, "scratch", NOON); await f.takeHits(q, y);
+  assert.deepEqual(await f.tellHits(q, y), [], "already played on the site");
+  await f.hit(q, gone, "UTC", y, "bonk", NOON); await f.unfriend(q, y, gone);
+  assert.deepEqual(await f.tellHits(q, y), []);
+  for (const p of more) await f.hit(q, p, "UTC", y, "slipper", NOON);
+  await q("update pokes set created_at = now() - interval '3 days' where from_id = $1", [more[0]]);
+  assert.equal((await f.tellHits(q, y)).length, 1, "old ones are let go");
+});
+
+test("a database from before scratches: its slaps turn into scratches", async () => {
+  const db = new PGlite();
+  await db.exec(SCHEMA);
+  await db.exec(`alter table pokes drop constraint pokes_kind_check; alter table pokes add constraint pokes_kind_check check (kind in ('bonk', 'slap', 'slipper'));
+    insert into users (name, email) values ('A', 'a@x.example'), ('B', 'b@x.example'); insert into pokes (from_id, to_id, day, kind) values (1, 2, '2026-12-01', 'slap'), (2, 1, '2026-12-01', 'bonk');`);
+  await db.exec(SCHEMA); await db.exec(SCHEMA);
+  assert.deepEqual((await db.query("select kind from pokes order by id")).rows, [{ kind: "scratch" }, { kind: "bonk" }]);
+  await db.close();
+});

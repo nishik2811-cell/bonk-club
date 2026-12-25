@@ -1,0 +1,54 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { DayList } from "../day-list";
+import { Badge } from "../badge";
+import { FriendRows } from "../friends/friends-ui";
+import { Hero } from "../hero";
+import { Classroom } from "../classroom";
+import { PlanToday } from "../planner/parts";
+import { addDays, dayFor } from "@/lib/days";
+import { query } from "@/lib/db";
+import { dayItems, myGoals } from "@/lib/goals";
+import { friendsNow } from "@/lib/friends";
+import { award, BADGES, badgesOf, facts } from "@/lib/profile";
+import { activePlan, topicsOf } from "@/lib/plan";
+import { progress } from "@/lib/progress";
+import { me } from "@/lib/session";
+
+const longDay = (day: string) => new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"));
+
+export default async function Today({ searchParams }: { searchParams: Promise<{ classroom?: string }> }) {
+  const person = await me();
+  if (!person) redirect("/sign-in");
+  const today = dayFor(person.time_zone), before = addDays(today, -1);
+  await award(query, person.id, await facts(query, person.id, person.time_zone));
+  const [items, earlier, goals, [mine], friends, badges, plan] = await Promise.all([dayItems(query, person.id, today), dayItems(query, person.id, before), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), badgesOf(query, person.id), activePlan(query, person.id, today)]);
+  const topics = plan ? await topicsOf(query, plan.id) : [];
+  const fresh = badges.filter((b) => b.fresh).at(-1)?.badge;
+  const done = items.filter((i) => i.done).length, doneBefore = earlier.filter((i) => i.done).length;
+  const streak = mine && mine.streak > 0 && <><b>{mine.streak}-day streak</b>{items.length > 0 && done < items.length && " · finish today to make it " + (mine.streak + 1)}</>;
+  const heading = !items.length ? (goals.length ? "Nothing set for today." : `Welcome, ${person.name}.`) : done === items.length ? "All done today." : `${done} of ${items.length} done`;
+  const top = <Hero on="today"><p className="tag">{longDay(today)}</p><h1>{heading}</h1>{streak && <p className="streak-line">{streak}</p>}</Hero>;
+  return (
+    <>
+      {top}
+      <section className="page">
+        {items.length > 0 && <DayList items={items} day={today} />}
+        {plan && <PlanToday plan={plan} topics={topics} today={today} link />}
+        {!items.length && (goals.length ? <p>Enjoy the day off. Days with nothing set don't break your streak.</p> : <p>Start with one thing you want to keep up. <Link href="/goals">Add your first goal</Link></p>)}
+        <Classroom person={person} said={(await searchParams).classroom} />
+        {earlier.length > 0 && (
+          <details className="earlier" open={Boolean(mine?.rescue)}>
+            <summary>Yesterday: {doneBefore} of {earlier.length} done</summary>
+            {mine && mine.rescue > 1 ? <p className="rescue">Did you do these but forget to tick them? Fill in yesterday before 4am to keep your {mine.rescue}-day streak.</p>
+              : <p className="quiet">Forgot to tick something? You can still fill in yesterday until 4am.</p>}
+            <DayList items={earlier} day={before} />
+          </details>
+        )}
+        {fresh && <Link className="earned" href="/profile"><Badge badge={fresh} /><span><b>New badge: {BADGES[fresh].name}</b><small>Share it with your friends</small></span></Link>}
+        <h2 className="tag soft">Friends today</h2>
+        {friends.length ? <FriendRows friends={friends} /> : <p className="quiet"><Link href="/friends">Find your friends</Link> to see how their day is going.</p>}
+      </section>
+    </>
+  );
+}

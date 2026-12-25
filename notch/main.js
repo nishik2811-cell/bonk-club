@@ -1,0 +1,91 @@
+// The Bonk Club notch: it takes the clock's place in Ubuntu's top bar.
+// Usage: electron . --ozone-platform=x11 [--season=winter] [--seconds=N] [--length=820] [--site=http://localhost:3000] [--quiet] [--try-hits] [--shots=DIR]
+const { app, BrowserWindow, ipcMain, screen } = require("electron");
+const readline = require("node:readline");
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const arg = (name, fallback) => app.commandLine.getSwitchValue(name) || fallback;
+const SEASONS = ["winter", "autumn", "rain", "summer", "spring"];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// On Linux it has to run this way to reach into the top bar, and that can only be chosen before it starts.
+const again = process.platform === "linux" && arg("ozone-platform", "") !== "x11";
+if (again) { app.relaunch({ args: [...process.argv.slice(1), "--ozone-platform=x11"] }); app.exit(); }
+if (!again && !arg("shots", "") && !app.requestSingleInstanceLock()) app.exit(); // already open: that one shows itself
+
+app.whenReady().then(async () => {
+  if (again) return;
+  const W = Number(arg("length", "820"));
+  const { bounds, workArea } = screen.getPrimaryDisplay();
+  const hasTopBar = workArea.y > bounds.y;
+  const barH = hasTopBar ? Math.max(28, workArea.y - bounds.y) : 32;
+  // The window covers the screen so the notch can glide round it, but only the notch itself is ever
+  // really there: see setShape. One pixel short, or the desktop takes it for a full-screen app.
+  const full = { ...bounds, height: bounds.height - 1 };
+  const usable = [workArea.x - bounds.x, workArea.x + workArea.width - bounds.x, Math.min(full.height, workArea.y + workArea.height - bounds.y)];
+
+  const win = new BrowserWindow({
+    ...full, title: "Bonk Club", frame: false, transparent: true, resizable: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
+    webPreferences: { preload: path.join(__dirname, "preload.js") },
+  });
+
+  // Only the visible part exists for the mouse, so clicks beside it reach what's underneath.
+  ipcMain.on("notch-shape", (_e, r) => {
+    const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height].map(Math.round);
+    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) win.setShape([{ x, y, width, height }]);
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.on("console-message", (e) => { if (e.level === "error") console.error("PAGE ERROR", e.message, "line", e.lineNumber); });
+  win.on("page-title-updated", (e) => e.preventDefault());
+
+  await win.loadFile("notch.html", { query: { frame: usable.join(), middle: String(bounds.width / 2), bar: String(barH), len: String(W), season: arg("season", "winter"), alone: arg("shots", "") && "1" } });
+  if (process.platform === "linux") {
+    const xid = win.getNativeWindowHandle().readUInt32LE(0);
+    execFileSync("python3", [path.join(__dirname, "over-bar.py"), String(xid)]);
+  }
+  // Full size *before* it is first shown. If it grows afterwards, the desktop keeps ignoring the mouse
+  // outside the original area, and the notch can be seen but not touched along the right and bottom edges.
+  win.setBounds(full);
+  await wait(150);
+  if (!app.commandLine.hasSwitch("quiet")) win.showInactive();
+  await win.webContents.executeJavaScript("reach()");
+  await wait(500);
+  console.log(JSON.stringify({ barH, want: full, got: win.getBounds() }));
+
+  const dir = arg("shots", "");
+  if (!dir && process.platform === "linux") { // tests never touch real music
+    const helper = spawn("python3", [path.join(__dirname, "music.py")], { stdio: ["pipe", "pipe", "ignore"] });
+    helper.on("error", (e) => console.error("no music controls:", e.message));
+    helper.stdin.on("error", () => {});
+    readline.createInterface({ input: helper.stdout }).on("line", (l) => { if (!win.isDestroyed()) win.webContents.send("music", JSON.parse(l)); });
+    ipcMain.on("notch-music", (_e, word) => { if (/^(prev|toggle|next|pause|play)$/.test(word)) helper.stdin.write(word + "\n"); });
+    app.on("quit", () => helper.kill());
+  } else ipcMain.on("notch-music", (_e, word) => (win.sentMusic ||= []).push(word));
+  if (!dir) { // tests of the look never go near the site
+    const site = arg("site", require("./package.json").homepage), seen = [];
+    const early = [];
+    let parts, press = () => {};
+    const follow = (now) => { if (win.isDestroyed()) return; win.webContents.send("timer", now); if (parts) parts.follow(now); else seen.push(now); };
+    press = await require("./link.js")(site, follow, (hits) => { if (parts) parts.struck(hits); else early.push(...hits); });
+    parts = require("./app-parts.js")(win, new URL(site).origin, press);
+    seen.forEach(parts.follow); if (early.length) parts.struck(early);
+    if (app.commandLine.hasSwitch("try-hits")) setTimeout(() => parts.struck(["bonk", "scratch", "slipper"].map((kind) => ({ kind, name: "A friend" }))), 1500);
+    ipcMain.on("notch-timer", (_e, word) => press(word));
+    ipcMain.on("notch-close", parts.close);
+    ipcMain.on("notch-hits-over", parts.hitsOver);
+    if (process.platform === "linux") {
+      const watch = spawn("python3", [path.join(__dirname, "full-screen.py"), String(win.getNativeWindowHandle().readUInt32LE(0))], { stdio: ["ignore", "pipe", "ignore"] });
+      watch.on("error", (e) => console.error("can't tell when an app is full screen:", e.message));
+      readline.createInterface({ input: watch.stdout }).on("line", (l) => parts.fullScreen(l === "1"));
+      app.on("quit", () => watch.kill());
+    }
+  }
+  if (dir) await require("./shots.js")(win, dir, SEASONS).catch((e) => console.error("FAILED", e.message)).finally(() => app.quit());
+  const seconds = Number(arg("seconds", "0"));
+  if (seconds) setTimeout(() => app.quit(), seconds * 1000);
+});
+app.on("window-all-closed", () => app.quit());

@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { localDb, type Query } from "../lib/db.ts";
+import * as g from "../lib/goals.ts";
+import { progress } from "../lib/progress.ts";
+import * as t from "../lib/timer.ts";
+
+let q: Query, n = 0;
+const DAY = "2026-12-25";
+const all = async () => (await q("select id::text from users")).map((u) => u.id);
+before(async () => { q = await localDb(); });
+async function student(target = 60) {
+  const u = String((await q("insert into users (name, email, email_verified_at) values ('T', $1, now()) returning id", [`t${++n}@example.com`]))[0].id);
+  await g.addGoal(q, u, DAY, { title: "Study", days: 127, targetMinutes: target });
+  return { u, goal: (await g.myGoals(q, u, DAY))[0].id };
+}
+// Moves this person's rounds into the past, which is the same as time going by.
+const pass = (u: string, minutes: number) => q("update sessions set started_at = started_at - make_interval(secs => $2), paused_at = paused_at - make_interval(secs => $2), ended_at = ended_at - make_interval(secs => $2) where user_id = $1", [u, Math.round(minutes * 60)]);
+const state = async (u: string) => (await t.timerNow(q, u)).timer;
+const minutes = async (u: string) => (await g.dayItems(q, u, DAY))[0].minutes;
+
+test("a round, a break, then it waits for you", async () => {
+  const { u, goal } = await student();
+  assert.equal(await state(u), null);
+  assert.equal(await t.startRound(q, u, DAY, goal, " Physics "), true);
+  let s = (await state(u))!;
+  assert.deepEqual([s.state, s.subject, s.round, s.length], ["studying", "Physics", 1, 25 * 60e3]);
+  await pass(u, 10); assert.equal(await minutes(u), 10);
+  await pass(u, 16); s = (await state(u))!;
+  assert.deepEqual([s.state, s.length], ["break", 5 * 60e3]);
+  await pass(u, 5); assert.equal((await state(u))!.state, "ready");
+  assert.equal(await minutes(u), 25, "breaks and waiting don't count");
+});
+
+test("a forgotten timer is worth one round, no more", async () => {
+  const { u, goal } = await student();
+  await t.startRound(q, u, DAY, goal, "");
+  await pass(u, 9 * 60);
+  assert.equal(await minutes(u), 25);
+  assert.equal(await state(u), null);
+  await t.startRound(q, u, DAY, goal, "");
+  assert.equal((await state(u))!.round, 1, "a new sitting starts at round 1");
+});
+
+test("pausing stops the count, and ending early keeps what was done", async () => {
+  const { u, goal } = await student();
+  await t.startRound(q, u, DAY, goal, "");
+  await pass(u, 6); await t.pauseRound(q, u);
+  await pass(u, 40);
+  assert.equal(await minutes(u), 6);
+  const s = (await state(u))!;
+  assert.equal(s.state, "paused"); assert.equal(Math.round(s.endsAt / 60e3), 19);
+  await t.resumeRound(q, u); await pass(u, 4);
+  assert.equal(await minutes(u), 10);
+  await t.pauseRound(q, u); await pass(u, 5); await t.endRound(q, u); await pass(u, 30);
+  assert.equal(await minutes(u), 10);
+  assert.equal(await state(u), null);
+});
+
+test("the long break comes after the fourth round", async () => {
+  const { u, goal } = await student(240);
+  for (let r = 1; r <= 4; r++) { assert.equal(await t.startRound(q, u, DAY, goal, ""), true); assert.equal((await state(u))!.round, r); await pass(u, 25); assert.equal((await state(u))!.length, (r === 4 ? 15 : 5) * 60e3); }
+  assert.equal((await state(u))!.next, 1);
+  assert.equal(await minutes(u), 100);
+});
+
+test("two taps at once start one round", async () => {
+  const { u, goal } = await student();
+  const made = await Promise.all([1, 2, 3].map(() => t.startRound(q, u, DAY, goal, "")));
+  assert.equal(made.filter(Boolean).length, 1);
+  assert.equal(await t.startRound(q, u, DAY, goal, ""), false, "not while one is going");
+});
+
+test("the break can be skipped, or be the end of it", async () => {
+  const { u, goal } = await student();
+  await t.startRound(q, u, DAY, goal, ""); await pass(u, 25);
+  assert.equal(await t.startRound(q, u, DAY, goal, ""), true);
+  assert.equal((await state(u))!.round, 2);
+  await pass(u, 25); await t.stopRounds(q, u);
+  assert.equal(await state(u), null);
+  assert.equal(await minutes(u), 50);
+});
+
+test("study ticks itself off, and adds up with minutes typed in", async () => {
+  const { u, goal } = await student(30);
+  await t.startRound(q, u, DAY, goal, ""); await pass(u, 25);
+  assert.equal((await g.dayItems(q, u, DAY))[0].done, false);
+  await g.addMinutes(q, u, DAY, DAY, goal, 5);
+  const [i] = await g.dayItems(q, u, DAY);
+  assert.deepEqual([i.done, i.minutes, i.by_hand], [true, 30, 5]);
+  const me = (await progress(q, u, await all(), "UTC", new Date(DAY + "T12:00:00Z"))).find((p) => p.id === u)!;
+  assert.deepEqual([me.streak, me.minutes], [1, 30]);
+  await g.undoMinutes(q, u, DAY, DAY, goal);
+  assert.equal(await minutes(u), 25, "undo only takes back typed minutes");
+});
+
+test("only your own study goals can be timed, with your own lengths", async () => {
+  const a = await student(), b = await student();
+  assert.equal(await t.startRound(q, b.u, DAY, a.goal, ""), false);
+  await g.addGoal(q, a.u, DAY, { title: "Gym", days: 127, targetMinutes: null });
+  assert.equal(await t.startRound(q, a.u, DAY, (await g.myGoals(q, a.u, DAY))[1].id, ""), false);
+  assert.equal(await t.setLengths(q, a.u, { focus: 50, rest: 10, long: 20 }), true);
+  assert.equal(await t.setLengths(q, a.u, { focus: 0, rest: 10, long: 20 }), false);
+  await t.startRound(q, a.u, DAY, a.goal, "");
+  assert.equal((await state(a.u))!.length, 50 * 60e3);
+  await t.pauseRound(q, b.u); await t.endRound(q, b.u);
+  assert.equal((await state(a.u))!.state, "studying", "nobody else can stop it");
+});

@@ -1,0 +1,102 @@
+// The parts that make the notch an app: when it shows itself and gets out of the way, its small menu, and opening at login.
+const { app, Menu, nativeImage, screen, shell, Tray } = require("electron");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const LINGER = 20e3; // how long it stays with nothing running
+
+module.exports = (win, site, press) => {
+  let now = { linked: false }, was, hushed = false, leaving, settling, glancing;
+  let wanted = win.isVisible(), full = false; // full: another app fills the screen
+  const briefly = new Set(); // what shows it for a moment even then: "hit", "round"
+
+  // ---- it's there while a round, break or pause is going; otherwise the desktop's own clock is back
+  const page = (code) => win.webContents.executeJavaScript(code);
+  function place() {
+    if (win.isDestroyed()) return;
+    const show = briefly.size > 0 || (wanted && !full);
+    if (show && !win.isVisible()) win.showInactive(); else if (!show && win.isVisible()) win.hide();
+  }
+  const up = () => { wanted = true; place(); };
+  const awayIfIdle = () => {
+    clearTimeout(leaving);
+    leaving = setTimeout(async () => {
+      if (win.isDestroyed() || was !== "none") return;
+      if (!briefly.size && await page("open || Boolean(slide)")) awayIfIdle(); else { wanted = false; place(); } // not from under the mouse
+    }, LINGER);
+  };
+  function byHand() { hushed = full = false; up(); if (was === "none") awayIfIdle(); }
+  function follow(next) {
+    const state = !next.linked ? "apart" : next.timer?.state ?? "none", first = was === undefined, joined = was === "apart" && next.linked;
+    const newMenu = now.linked !== next.linked; now = next;
+    if (first || newMenu) menu();
+    if (state === was) return;
+    if (was === "none" || joined) hushed = false; // starting to study again brings it back, even if it was closed before
+    const over = (was === "studying" && state === "break") || (was === "break" && state === "ready");
+    was = state;
+    if (over && full && !hushed) glance();
+    if (state === "none") return awayIfIdle();
+    clearTimeout(leaving);
+    if (!hushed && state !== "apart") up();
+  }
+
+  // ---- another app fills the screen: out of the way, except for a moment when a round or break ends or a hit lands
+  function fullScreen(on) {
+    clearTimeout(settling);
+    settling = setTimeout(async () => { // some apps flicker on their way there
+      if (on === full || win.isDestroyed()) return;
+      full = on;
+      if (on && !briefly.size) await page("drop(); setOpen(false)");
+      place();
+    }, 250);
+  }
+  function glance() {
+    briefly.add("round"); place(); page("setOpen(true)");
+    clearTimeout(glancing);
+    glancing = setTimeout(async () => { if (win.isDestroyed() || !briefly.has("round")) return; await page("hitting || mouseIn || setOpen(false)"); setTimeout(() => { briefly.delete("round"); place(); }, 360); }, 6000);
+  }
+  function struck(hits) { briefly.add("hit"); place(); win.webContents.send("hits", hits); }
+  function hitsOver() { briefly.delete("hit"); place(); }
+
+  // ---- open at login: the file Linux desktops look for
+  const auto = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "autostart", "bonk-club.desktop");
+  const atLogin = () => fs.existsSync(auto);
+  function setAtLogin(on) {
+    if (!on) fs.rmSync(auto, { force: true });
+    else {
+      fs.mkdirSync(path.dirname(auto), { recursive: true });
+      fs.writeFileSync(auto, `[Desktop Entry]\nType=Application\nName=Bonk Club\nTryExec=${process.execPath}\nExec="${process.execPath}" --ozone-platform=x11 --quiet\nIcon=bonk-club\nX-GNOME-Autostart-enabled=true\n`);
+    }
+    menu();
+  }
+
+  // ---- the small menu in the top bar
+  const tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "tray.png")));
+  tray.setToolTip("Bonk Club");
+  tray.on("click", byHand);
+  function menu() {
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: "Show the notch", click: byHand },
+      { label: "Open Bonk Club", click: () => shell.openExternal(site) },
+      { type: "separator" },
+      now.linked ? { label: "Connected (change it on your profile)", click: () => shell.openExternal(site + "/profile") } : { label: "Connect to your account…", click: () => { byHand(); press("connect"); } },
+      ...(app.isPackaged && process.platform === "linux" ? [{ label: "Open when I log in", type: "checkbox", checked: atLogin(), click: (item) => setAtLogin(item.checked) }] : []),
+      { type: "separator" },
+      { label: "Quit", click: () => app.quit() },
+    ]));
+  }
+
+  // ---- a different screen: start again in the right place (growing a shown window leaves parts that can't be clicked)
+  const shape = () => { const d = screen.getPrimaryDisplay(); return JSON.stringify([d.bounds, d.workArea, d.scaleFactor]); }, began = shape();
+  let settle;
+  for (const e of ["display-metrics-changed", "display-added", "display-removed"]) screen.on(e, () => {
+    clearTimeout(settle);
+    settle = setTimeout(() => { if (shape() === began) return; app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== "--quiet"), "--quiet"] }); app.quit(); }, 1500);
+  });
+
+  app.on("second-instance", byHand); // opened again from the apps menu
+  // ✕ is only there while it's open, so fold it up first, or it would come back still open
+  const close = async () => { hushed = true; await page("stopHits(); setOpen(false)"); setTimeout(() => { if (hushed) { wanted = false; briefly.clear(); place(); } }, 360); };
+  return { follow, close, struck, hitsOver, fullScreen };
+};

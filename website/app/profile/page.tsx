@@ -1,0 +1,48 @@
+import { redirect } from "next/navigation";
+import { signOut } from "../actions";
+import { disconnectClassroom } from "../classroom-actions";
+import { disconnectNotch } from "../study-actions";
+import { Hero } from "../hero";
+import { Stories } from "../stories";
+import { Badges, Numbers } from "./parts";
+import { Members, SeesForm, ShareForm, UsernameForm } from "./profile-ui";
+import { AimBar } from "../goals/aims";
+import { aimsOf } from "@/lib/aims";
+import { linkOf } from "@/lib/classroom";
+import { dayFor } from "@/lib/days";
+import { query } from "@/lib/db";
+import { award, badgesOf, facts, offers, rings } from "@/lib/profile";
+import { hasNotch } from "@/lib/notch";
+import type { Sees } from "@/lib/sees";
+import { me } from "@/lib/session";
+
+export default async function Profile() {
+  const person = await me();
+  if (!person) redirect("/sign-in");
+  const f = await facts(query, person.id, person.time_zone);
+  await award(query, person.id, f);
+  const [badges, stories, aims, [{ sees }], members, linked, notch] = await Promise.all([badgesOf(query, person.id), rings(query, person.id), aimsOf(query, person.id, person.id), query<{ sees: Sees }>("select sees from users where id = $1", [person.id]),
+    person.runs_group ? query<{ id: string; name: string; username: string }>("select id::text, name, username from users where id <> $1 and email_verified_at is not null order by name", [person.id]) : [], linkOf(query, person.id), hasNotch(query, person.id)]);
+  const got = badges.map((b) => b.badge), can = offers(f, got, aims.filter((a) => a.fresh));
+  return (
+    <>
+      <Hero on="profile"><p className="tag">@{person.username}</p><h1>{person.name}</h1></Hero>
+      <section className="page">
+        <Numbers f={f} />
+        <h2 className="tag soft">Your story</h2>
+        <Stories rings={stories.filter((s) => s.mine)} now={Date.now()} />
+        {can.length ? <ShareForm offers={can} /> : <p className="quiet">Finish your day, study for 10 minutes or earn a badge, and you can share it here.</p>}
+        <Badges got={got} locked />
+        {aims.length > 0 && <><h2 className="tag soft">Long-term goals</h2><ul className="aims">{aims.map((a) => <li key={a.id}><strong>{a.title}</strong><AimBar aim={a} today={dayFor(person.time_zone)} /></li>)}</ul></>}
+        <h2 className="tag soft">Your account</h2>
+        <UsernameForm username={person.username} />
+        <SeesForm sees={sees} />
+        {linked && <form action={disconnectClassroom} className="linked"><span>Google Classroom is connected.</span><button className="plain">Disconnect</button></form>}
+        {notch && <form action={disconnectNotch} className="linked"><span>The desktop notch is connected.</span><button className="plain">Disconnect</button></form>}
+        <p className="quiet">Signed in as {person.email}. Only you can see that.</p>
+        {members.length > 0 && <details className="add"><summary>People on this site ({members.length})</summary><Members people={members} /></details>}
+        <form action={signOut} className="out"><button className="small" type="submit">Sign out</button></form>
+      </section>
+    </>
+  );
+}
