@@ -22,7 +22,7 @@ const newLine = (s: number, born: number): Line => ({ s, born, leave: Infinity, 
 
 function draw(canvas: HTMLCanvasElement, still: boolean, run: { current: Run | null }) {
   const ctx = canvas.getContext("2d")!;
-  let lines: Line[] = [], last = -1, before = 0, turned: number | null = null, frame = 0, timer = 0;
+  let lines: Line[] = [], last = -1, before = 0, turned: number | null = null, swept = 0, frame = 0, timer = 0;
 
   const paint = () => {
     const now = performance.now(), r0 = run.current && run.current.state !== "ready" ? run.current : null;
@@ -30,7 +30,7 @@ function draw(canvas: HTMLCanvasElement, still: boolean, run: { current: Run | n
     const dt = Math.min(0.05, (now - before) / 1000);
     before = now;
 
-    if (last < 0) lines = Array.from({ length: sec + 1 }, (_, s) => newLine(s, now + s * 14)); // sweep in when the page opens
+    if (last < 0) { lines = Array.from({ length: sec + 1 }, (_, s) => newLine(s, now + s * 14)); swept = now + sec * 14; } // sweep in when the page opens
     else if (sec !== last) {
       if (sec < last) { for (const l of lines) l.leave = Math.min(l.leave, now + Math.random() * 200); last = -1; }
       for (let s = last + 1; s <= sec; s++) lines.push(newLine(s, now));
@@ -60,6 +60,7 @@ function draw(canvas: HTMLCanvasElement, still: boolean, run: { current: Run | n
     const kick = wheel.kick * 900; wheel.kick = 0;
     for (const l of lines) {
       if (kick) { l.near[1] += (Math.random() - 0.5) * kick; l.far[1] += (Math.random() - 0.5) * kick; }
+      // Blurring is slow, so the sweep, which is dozens at once while the page opens, only fades.
       const come = still ? 1 : ease(clamp((now - l.born) / 350)), go = still ? Number(now >= l.leave) : clamp((now - l.leave) / FALL) ** 1.4;
       const angle = 180 + (place - l.s) * 6, seen = come * (1 - go), out = (0.9 + 0.1 * come) * (1 - 0.5 * go);
       // The middle of each string is pulled along late, then swings back past its place and settles.
@@ -73,7 +74,7 @@ function draw(canvas: HTMLCanvasElement, still: boolean, run: { current: Run | n
       ctx.beginPath(); ctx.moveTo(0, 0);
       ctx.bezierCurveTo(...at(angle + l.near[0] + curl * 1.7, R * 0.36 * out), ...at(angle + l.far[0] + curl * 0.9, R * 0.74 * out), ...at(angle, R * out)); ctx.stroke();
       ctx.globalAlpha = seen * 0.85;
-      if (go > 0 || come < 1) ctx.filter = `blur(${((1 - seen) * 3 * sharp).toFixed(1)}px)`;
+      if (go > 0 || (come < 1 && l.born > swept)) ctx.filter = `blur(${((1 - seen) * 3 * sharp).toFixed(1)}px)`;
       const [x, y] = at(angle, LABEL * out);
       if (seen > 0.5) wheel.marks.push({ text: two(l.s), x, y });
       if (!wheel.hide) ctx.fillText(two(l.s), x, y);

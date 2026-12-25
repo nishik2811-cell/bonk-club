@@ -1,5 +1,7 @@
 // One database, two places it can live: a hosted Postgres when DATABASE_URL is set,
 // otherwise a real Postgres running inside this process with its files in .data/ (development only).
+import { attachDatabasePool } from "@vercel/functions";
+
 export type Row = Record<string, any>;
 export type Query = <T extends Row = Row>(text: string, params?: unknown[]) => Promise<T[]>;
 
@@ -228,7 +230,9 @@ export async function localDb(dir?: string): Promise<Query> {
 async function hostedDb(url: string): Promise<Query> {
   const { Pool } = (await import("pg")).default;
   const pool = new Pool({ connectionString: url, max: 5 });
-  await pool.query(SCHEMA);
+  pool.on("error", (e) => console.error("Lost an idle database connection:", e.message)); // the database sleeps when quiet; without this the site would crash
+  attachDatabasePool(pool); // closes idle connections before Vercel pauses this copy of the site
+  await pool.query(`select pg_advisory_xact_lock(7266);${SCHEMA}`); // one at a time: copies starting together would trip over each other's tables
   return async (text, params) => (await pool.query(text, params as any[])).rows as any;
 }
 
