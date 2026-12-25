@@ -1,5 +1,6 @@
 // Profiles: what someone has done so far, the badges that earns, and the stories they share about it.
 import type { Query } from "./db.ts";
+import { PICTURE } from "./picture.ts";
 import { dayFor, minutesText } from "./days.ts";
 import { DAYS } from "./progress.ts";
 import { may } from "./sees.ts";
@@ -69,18 +70,18 @@ export async function share(q: Query, id: string, offer: Offer, caption: string)
 export const unshare = (q: Query, id: string, story: string) => q("delete from stories where id = $2 and user_id = $1", [id, story]);
 
 export type Story = { id: string; kind: string; title: string; caption: string | null; at: number; seen: boolean; by: string[] };
-export type Ring = { id: string; name: string; username: string; mine: boolean; fresh: boolean; stories: Story[] };
+export type Ring = { id: string; name: string; username: string; picture: string | null; mine: boolean; fresh: boolean; stories: Story[] };
 // Yours and your friends', nobody else's. Only you see who has looked at yours.
 export async function rings(q: Query, me: string): Promise<Ring[]> {
-  const rows = await q<Story & { user_id: string; name: string; username: string }>(
-    `select s.id::text, s.user_id::text, u.name, u.username, s.kind, s.title, s.caption, (extract(epoch from s.created_at) * 1000)::float8 as at,
+  const rows = await q<Story & { user_id: string; name: string; username: string; picture: string | null }>(
+    `select s.id::text, s.user_id::text, u.name, u.username, ${PICTURE}, s.kind, s.title, s.caption, (extract(epoch from s.created_at) * 1000)::float8 as at,
        exists (select 1 from story_views v where v.story_id = s.id and v.user_id = $1) as seen,
        case when s.user_id = $1 then coalesce((select json_agg(w.name order by w.name) from story_views v join users w on w.id = v.user_id where v.story_id = s.id), '[]') else '[]' end as by
      from stories s join users u on u.id = s.user_id where s.${LIVE} and (s.user_id = $1 or exists (select 1 from friends f where f.user_id = $1 and f.friend_id = s.user_id)) order by s.created_at, s.id`, [me]);
   const all: Ring[] = [];
-  for (const { user_id, name, username, ...s } of rows) {
+  for (const { user_id, name, username, picture, ...s } of rows) {
     let r = all.find((x) => x.id === user_id);
-    if (!r) all.push(r = { id: user_id, name, username, mine: user_id === me, fresh: false, stories: [] });
+    if (!r) all.push(r = { id: user_id, name, username, picture, mine: user_id === me, fresh: false, stories: [] });
     r.stories.push(s); r.fresh ||= !s.seen && !r.mine;
   }
   return all.sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.fresh) - Number(a.fresh) || b.stories.at(-1)!.at - a.stories.at(-1)!.at);

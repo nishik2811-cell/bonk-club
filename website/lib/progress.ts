@@ -2,11 +2,12 @@
 // done, never stored, so filling in yesterday or taking back a tick can't leave a wrong number behind.
 import type { Query } from "./db.ts";
 import { addDays, dayFor, weekday } from "./days.ts";
+import { PICTURE } from "./picture.ts";
 import { may } from "./sees.ts";
 
 export type Mark = "done" | "part" | "missed" | "open" | "off" | "ahead";
 export type Progress = {
-  id: string; name: string; username: string;
+  id: string; name: string; username: string; picture: string | null;
   day: string;       // their own today
   streak: number;
   rescue: number;    // the streak they'd have by finishing yesterday, or 0 if yesterday is fine
@@ -31,8 +32,8 @@ export const DAYS = `
 
 // Says who to look up every time, so nobody's progress is ever sent to someone who isn't their friend by accident.
 export async function progress(q: Query, viewer: string, ids: string[], viewerZone: string, now = new Date()): Promise<Progress[]> {
-  const people = await q<{ id: string; name: string; username: string; time_zone: string; shows: boolean }>(
-    `select u.id::text, u.name, u.username, u.time_zone, ${may("u.id", "u.sees", "$2::bigint")} as shows from users u where u.email_verified_at is not null and u.id = any($1::bigint[]) order by u.created_at, u.id`, [ids, viewer]);
+  const people = await q<{ id: string; name: string; username: string; picture: string | null; time_zone: string; shows: boolean }>(
+    `select u.id::text, u.name, u.username, ${PICTURE}, u.time_zone, ${may("u.id", "u.sees", "$2::bigint")} as shows from users u where u.email_verified_at is not null and u.id = any($1::bigint[]) order by u.created_at, u.id`, [ids, viewer]);
   const todays = people.map((p) => dayFor(p.time_zone, now)); // each person's own today
   const viewerToday = dayFor(viewerZone, now), monday = addDays(viewerToday, -weekday(viewerToday));
   const args = [people.map((p) => p.id), todays, viewer];
@@ -62,7 +63,7 @@ export async function progress(q: Query, viewer: string, ids: string[], viewerZo
       return d.done ? "part" : day === today ? "open" : "missed";
     };
     return {
-      id: p.id, name: p.name, username: p.username, day: today, shows: p.shows, streak: (p.shows && s?.streak) || 0, rescue: (p.shows && s?.rescue) || 0,
+      id: p.id, name: p.name, username: p.username, picture: p.picture, day: today, shows: p.shows, streak: (p.shows && s?.streak) || 0, rescue: (p.shows && s?.rescue) || 0,
       today: { done: mine.get(today)?.done ?? 0, total: mine.get(today)?.total ?? 0 },
       week: Array.from({ length: 7 }, (_, n) => mark(addDays(monday, n))),
       minutes: (p.shows && minutes.find((m) => m.user_id === p.id)?.minutes) || 0,

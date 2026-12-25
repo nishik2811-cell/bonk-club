@@ -8,7 +8,7 @@ import { stats, type Score } from "./stats.ts";
 
 export const MOST_PEOPLE = 8, MOST_GROUPS = 10; // more lines than this can't be told apart on one graph
 export type GroupRow = { id: string; name: string; joined: boolean; people: string[] };
-export type Member = Someone & { joined: boolean; link: Link };
+export type Member = Omit<Someone, "picture"> & { joined: boolean; link: Link };
 export type Group = { id: string; name: string; runs: boolean; people: Member[] };
 
 export const cleanName = (s: string) => s.normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40);

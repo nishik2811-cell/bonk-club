@@ -15,14 +15,14 @@ export default function Privacy() {
 
         <h2>What it keeps</h2>
         <ul>
-          <li>Your name, username, email address and time zone. If you use a password, only a scrambled version that can't be turned back into it.</li>
+          <li>Your name, username, email address and time zone, and a profile picture if you add one. The original photo never leaves your device, only a small copy without its location. If you use a password, only a scrambled version that can't be turned back into it.</li>
           <li>What you do here: goals, study time, plans, badges, stories, friends, groups and hits.</li>
           <li>One cookie that keeps you signed in for up to 90 days.</li>
         </ul>
 
         <h2>Who sees it</h2>
         <ul>
-          <li>Anyone can make an account, and anyone with one can find your name and username.</li>
+          <li>Anyone can make an account, and anyone with one can find your name, username and picture.</li>
           <li>You choose who sees your goals, streak, hours and badges: everyone here, friends, or only you. People in your study groups count as friends for this.</li>
           <li>Other members never see your email address. Whoever runs the site looks after the database, so they could.</li>
         </ul>

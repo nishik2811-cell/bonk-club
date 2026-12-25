@@ -3,7 +3,7 @@ import { HitButtons, TieButton } from "../../friends/friends-ui";
 import { Hero } from "../../hero";
 import { Badges, Numbers } from "../../profile/parts";
 import { Unfriend } from "../../profile/profile-ui";
-import { Stories } from "../../stories";
+import { Face, Stories } from "../../stories";
 import { AimBar } from "../../goals/aims";
 import { aimsOf } from "@/lib/aims";
 import { dayFor, minutesText } from "@/lib/days";
@@ -19,7 +19,7 @@ export default async function Person({ params }: { params: Promise<{ username: s
   const them = await personByUsername(query, person.id, decodeURIComponent((await params).username).toLowerCase());
   if (!them) notFound();
   if (them.link === "you") redirect("/profile");
-  const hero = (line?: string) => <Hero on="friends"><p className="tag">@{them.username}</p><h1>{them.name}</h1>{line && <p className="streak-line">{line}</p>}</Hero>;
+  const hero = (line?: string) => <Hero on="friends">{them.picture && <Face name={them.name} picture={them.picture} />}<p className="tag">@{them.username}</p><h1>{them.name}</h1>{line && <p className="streak-line">{line}</p>}</Hero>;
   const isFriend = them.link === "friend", today = dayFor(them.time_zone);
   // Everyone sees what was set to "Everyone here"; the rest is for friends, and private things for nobody. The queries decide, not this page.
   const [now, items, aims, stories, f, badges] = await Promise.all([isFriend ? friendsNow(query, person.id, person.time_zone) : [], dayItems(query, them.id, today, person.id), aimsOf(query, them.id, person.id), isFriend ? rings(query, person.id) : [],

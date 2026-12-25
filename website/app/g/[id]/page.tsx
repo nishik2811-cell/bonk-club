@@ -39,7 +39,7 @@ export default async function StudyGroup({ params, searchParams }: { params: Pro
         {now.length > 0 && <FriendRows friends={now} ties={Object.fromEntries(joined.map((p) => [p.id, p.link]))} />}
         {waiting.length > 0 && <p className="quiet">Waiting for {names(waiting)} to join.</p>}
         <h2 className="tag soft">This week's ranking</h2>
-        <Ranking places={rankThem(week.scores, new Map(everyone.map((p) => [p.id, p.streak])))} me={person.id} />
+        <Ranking places={rankThem(week.scores, new Map(everyone.map((p) => [p.id, p.streak])))} me={person.id} pictures={Object.fromEntries(everyone.map((p) => [p.id, p.picture]))} />
         {hides && joined.length > 1 && <p className="quiet">You're not in the ranking or on the graph, because you keep your hours private. You can <Link href="/profile">show them to friends and groups</Link>.</p>}
         {hidden.length > 0 && <p className="quiet">{names(hidden)} {hidden.length === 1 ? "keeps" : "keep"} their hours private.</p>}
         <div className="chips"><nav aria-label="How far back">{RANGES.map((r) => <Link key={r} href={`/g/${group.id}?days=${r}`} scroll={false} aria-current={r === range ? "true" : undefined}>{r} days</Link>)}</nav></div>

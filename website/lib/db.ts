@@ -220,6 +220,11 @@ create table if not exists homework (
   link text,
   due_at timestamptz not null,
   primary key (user_id, course_id, id)
+);
+create table if not exists pictures (
+  user_id bigint primary key references users on delete cascade,
+  key text not null unique,       -- its web address, new for every picture
+  image bytea not null
 );`;
 
 export async function localDb(dir?: string): Promise<Query> {

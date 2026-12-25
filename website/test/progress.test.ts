@@ -21,7 +21,7 @@ async function finish(u: string, ...days: string[]) {
 
 test("nothing set, no streak", async () => {
   const u = await person();
-  assert.deepEqual(await of(u), { id: u, name: "T", username: null, day: FRI, streak: 0, rescue: 0, today: { done: 0, total: 0 }, week: ["off", "off", "off", "off", "off", "ahead", "ahead"], minutes: 0, shows: true });
+  assert.deepEqual(await of(u), { id: u, name: "T", username: null, picture: null, day: FRI, streak: 0, rescue: 0, today: { done: 0, total: 0 }, week: ["off", "off", "off", "off", "off", "ahead", "ahead"], minutes: 0, shows: true });
 });
 
 test("one more for each finished day, and today counts once it's done", async () => {

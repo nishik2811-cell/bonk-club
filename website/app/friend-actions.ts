@@ -5,6 +5,7 @@ import { setUsername } from "@/lib/auth";
 import { aimsOf } from "@/lib/aims";
 import { query } from "@/lib/db";
 import * as friends from "@/lib/friends";
+import * as pictures from "@/lib/picture";
 import * as profile from "@/lib/profile";
 import { cleanSees } from "@/lib/sees";
 import { me } from "@/lib/session";
@@ -49,3 +50,10 @@ export async function saveUsername(_: ShareState, f: FormData): Promise<ShareSta
   fresh();
   return { saved: Date.now() };
 }
+// Gives back what went wrong, or nothing.
+export async function savePicture(f: FormData): Promise<string | undefined> {
+  const p = await who(), file = f.get("picture");
+  if (!(file instanceof File) || file.size > pictures.MOST_BYTES || !(await pictures.savePicture(query, p.id, new Uint8Array(await file.arrayBuffer())))) return "That picture didn't work. Try another one.";
+  fresh();
+}
+export async function removePicture() { await pictures.removePicture(query, (await who()).id); fresh(); }

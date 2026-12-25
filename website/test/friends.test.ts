@@ -60,7 +60,7 @@ test("search finds names and usernames, never emails", async () => {
   assert.equal(await a.setUsername(q, y, "zub_99"), null);
   assert.deepEqual((await f.search(q, x, "zubin")).map((p) => p.id), [y]);
   assert.deepEqual((await f.search(q, x, "@ZUB_9")).map((p) => p.id), [y]);
-  assert.deepEqual(Object.keys((await f.search(q, x, "zubin"))[0]).sort(), ["id", "link", "name", "username"]);
+  assert.deepEqual(Object.keys((await f.search(q, x, "zubin"))[0]).sort(), ["id", "link", "name", "picture", "username"]);
   for (const s of ["secret.example", "f1@", "%%", "__", "z", " "]) assert.deepEqual(await f.search(q, x, s), [], s);
 });
 test("a chosen username can't block a new person's first one", async () => {

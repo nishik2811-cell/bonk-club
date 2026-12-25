@@ -10,7 +10,8 @@ import type { Ring } from "@/lib/profile";
 
 const SHOW = 6000; // ms each story stays up
 const ago = (at: number, now: number) => { const m = Math.max(0, Math.round((now - at) / 60e3)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)}h ago`; };
-export const Face = ({ name, ring }: { name: string; ring?: "fresh" | "seen" }) => <span className={`face ${ring ?? ""}`} aria-hidden="true">{[...name][0]?.toUpperCase()}</span>;
+// Someone's picture, or their first letter until they add one (and while it loads).
+export const Face = ({ name, picture, ring }: { name: string; picture?: string | null; ring?: "fresh" | "seen" }) => <span className={`face ${ring ?? ""}`} aria-hidden="true">{[...name][0]?.toUpperCase()}{picture && <img key={picture} src={`/pfp/${picture}`} alt="" loading="lazy" />}</span>;
 
 // The row of rings, and the full-screen viewer that opens from it.
 export function Stories({ rings, now }: { rings: Ring[]; now: number }) {
@@ -33,13 +34,13 @@ export function Stories({ rings, now }: { rings: Ring[]; now: number }) {
 
   return (
     <>
-      {rings.length > 0 && <ul className="stories">{rings.map((r, i) => <li key={r.id}><button type="button" className="plain" onClick={() => open(i)}><Face name={r.name} ring={r.fresh ? "fresh" : "seen"} /><span>{r.mine ? "You" : r.name}</span><span className="sr">{r.fresh ? ", new story" : ", story"}</span></button></li>)}</ul>}
+      {rings.length > 0 && <ul className="stories">{rings.map((r, i) => <li key={r.id}><button type="button" className="plain" onClick={() => open(i)}><Face name={r.name} picture={r.picture} ring={r.fresh ? "fresh" : "seen"} /><span>{r.mine ? "You" : r.name}</span><span className="sr">{r.fresh ? ", new story" : ", story"}</span></button></li>)}</ul>}
       <dialog ref={box} className="story on-art" onClose={() => at && close()} onKeyDown={(e) => { if (e.key === "ArrowRight") next(); if (e.key === "ArrowLeft") back(); }}>
         {ring && story && <>
           <Image className="art" src={cloud} alt="" fill sizes="(max-width: 520px) 100vw, 460px" placeholder="blur" />
           <button type="button" className="turn left" aria-label="Back" onClick={back} /><button type="button" className="turn right" aria-label="Next" onClick={next} autoFocus />
           <div className="ticks" aria-hidden="true">{ring.stories.map((s, i) => <i key={s.id} className={i < at.story ? "past" : i === at.story ? "now" : ""}><b key={story.id} style={{ animationDuration: `${SHOW}ms` }} /></i>)}</div>
-          <div className="who"><Face name={ring.name} /><Link href={ring.mine ? "/profile" : `/u/${ring.username}`} onClick={() => go(null)}>{ring.mine ? "You" : ring.name}</Link><small>{ago(story.at, now)}</small><button type="button" className="plain" onClick={close}>Close</button></div>
+          <div className="who"><Face name={ring.name} picture={ring.picture} /><Link href={ring.mine ? "/profile" : `/u/${ring.username}`} onClick={() => go(null)}>{ring.mine ? "You" : ring.name}</Link><small>{ago(story.at, now)}</small><button type="button" className="plain" onClick={close}>Close</button></div>
           <div className="what" aria-live="polite">{story.title.startsWith("Earned") && <Badge badge={story.kind} />}<h2>{story.title}</h2>{story.caption && <p>{story.caption}</p>}</div>
           {ring.mine && <div className="mine"><small>{story.by.length ? `Seen by ${story.by.join(", ")}` : "Nobody has seen this yet"}</small><button type="button" className="plain" onClick={async () => { await unshare(story.id); close(); }}>Take it down</button></div>}
         </>}

@@ -1,10 +1,11 @@
 // Who knows whom. One person asks, the other accepts or declines, and only accepted friends see anything about each other.
 import type { Query } from "./db.ts";
+import { PICTURE } from "./picture.ts";
 import { progress, type Progress } from "./progress.ts";
 import { may } from "./sees.ts";
 import { timersNow } from "./timer.ts";
 
-export type Someone = { id: string; name: string; username: string };
+export type Someone = { id: string; name: string; username: string; picture: string | null };
 export type Link = "you" | "friend" | "asked" | "asking" | "none"; // asked: you've asked them. asking: they've asked you.
 export const HITS = ["bonk", "scratch", "slipper"] as const;
 export type Hit = (typeof HITS)[number];
@@ -14,7 +15,7 @@ export type Friend = Progress & { doing: "studying" | "break" | "paused" | null;
 // Someone who was turned down still sees "asked": nobody is told they were declined.
 export const LINK = `case when u.id = $1 then 'you' when f.accepted_at is not null then 'friend' when f.from_id = $1 then 'asked' when f.declined_at is null and f.from_id is not null then 'asking' else 'none' end as link`;
 export const PAIR = "left join friendships f on (f.from_id = $1 and f.to_id = u.id) or (f.to_id = $1 and f.from_id = u.id)";
-const WHO = "u.id::text, u.name, u.username";
+const WHO = `u.id::text, u.name, u.username, ${PICTURE}`;
 
 export async function search(q: Query, me: string, typed: string) {
   const words = typed.trim().replace(/^@/, "").slice(0, 40).replace(/[\\%_]/g, "\\$&");

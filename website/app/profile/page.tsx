@@ -5,6 +5,7 @@ import { disconnectNotch } from "../study-actions";
 import { Hero } from "../hero";
 import { Stories } from "../stories";
 import { Badges, Numbers } from "./parts";
+import { Picture } from "./picture";
 import { DeleteAccount, Members, SeesForm, ShareForm, UsernameForm } from "./profile-ui";
 import { AimBar } from "../goals/aims";
 import { aimsOf } from "@/lib/aims";
@@ -13,6 +14,7 @@ import { dayFor } from "@/lib/days";
 import { query } from "@/lib/db";
 import { award, badgesOf, facts, offers, rings } from "@/lib/profile";
 import { hasNotch } from "@/lib/notch";
+import { PICTURE } from "@/lib/picture";
 import type { Sees } from "@/lib/sees";
 import { me } from "@/lib/session";
 
@@ -21,12 +23,12 @@ export default async function Profile() {
   if (!person) redirect("/sign-in");
   const f = await facts(query, person.id, person.time_zone);
   await award(query, person.id, f);
-  const [badges, stories, aims, [{ sees }], members, linked, notch] = await Promise.all([badgesOf(query, person.id), rings(query, person.id), aimsOf(query, person.id, person.id), query<{ sees: Sees }>("select sees from users where id = $1", [person.id]),
+  const [badges, stories, aims, [{ sees, picture }], members, linked, notch] = await Promise.all([badgesOf(query, person.id), rings(query, person.id), aimsOf(query, person.id, person.id), query<{ sees: Sees; picture: string | null }>(`select u.sees, ${PICTURE} from users u where u.id = $1`, [person.id]),
     person.runs_group ? query<{ id: string; name: string; username: string }>("select id::text, name, username from users where id <> $1 and email_verified_at is not null order by name", [person.id]) : [], linkOf(query, person.id), hasNotch(query, person.id)]);
   const got = badges.map((b) => b.badge), can = offers(f, got, aims.filter((a) => a.fresh));
   return (
     <>
-      <Hero on="profile"><p className="tag">@{person.username}</p><h1>{person.name}</h1></Hero>
+      <Hero on="profile"><Picture name={person.name} picture={picture} /><p className="tag">@{person.username}</p><h1>{person.name}</h1></Hero>
       <section className="page">
         <Numbers f={f} />
         <h2 className="tag soft">Your story</h2>
