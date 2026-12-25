@@ -16,6 +16,7 @@ const again = linux && arg("ozone-platform", "") !== "x11";
 if (again) { app.relaunch({ args: [...process.argv.slice(1), "--ozone-platform=x11"] }); app.exit(); }
 if (!again && !arg("shots", "") && !app.requestSingleInstanceLock()) app.exit(); // already open: that one shows itself
 
+if (arg("shots", "")) app.commandLine.appendSwitch("force-prefers-no-reduced-motion"); // the tests are about the movement
 app.whenReady().then(async () => {
   if (again) return;
   const W = Number(arg("length", "820"));
