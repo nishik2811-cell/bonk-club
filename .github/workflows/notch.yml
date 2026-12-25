@@ -1,0 +1,40 @@
+# Tries the desktop app on real Windows, Mac and Ubuntu machines, and builds an installer for each.
+name: Desktop app
+on:
+  push:
+    paths: [notch/**, .github/workflows/notch.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run: { working-directory: notch, shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: notch/package-lock.json }
+      - run: npm ci
+      - name: Try every season, pose, edge and hit
+        if: runner.os != 'Linux' # the Ubuntu test needs a whole desktop: npm test, on your own computer
+        run: mkdir -p shots && npx electron . --shots=shots
+      - run: npm run build
+      - name: Open the built app and photograph the screen
+        if: runner.os != 'Linux'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then app=dist/win-unpacked/"Bonk Club.exe"; else app=dist/mac-universal/"Bonk Club.app/Contents/MacOS/Bonk Club"; codesign --verify --deep --strict "dist/mac-universal/Bonk Club.app"; fi
+          "$app" --seconds=20 --try-hits > shots/app.log 2>&1 & sleep 9
+          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $p = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size); $p.Save("$pwd\shots\screen.png")'
+          else screencapture -x shots/screen.png; fi
+          wait; cat shots/app.log; ! grep -E "PAGE ERROR|Uncaught|Error:" shots/app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ runner.os }}-shots", path: notch/shots, if-no-files-found: ignore, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ runner.os }}", path: "notch/dist/Bonk-Club.*", if-no-files-found: error, retention-days: 14 }

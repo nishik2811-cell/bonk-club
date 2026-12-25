@@ -9,13 +9,13 @@
   "scripts": {
     "start": "electron . --ozone-platform=x11",
     "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && dbus-run-session -- python3 test_music.py",
-    "build": "electron-builder --linux deb"
+    "build": "electron-builder --publish never"
   },
   "productName": "Bonk Club",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Your study timer and a cat, in the top bar.",
   "author": "Bonk Club",
-  "homepage": "http://localhost:3000",
+  "homepage": "https://bonk-club.vercel.app",
   "build": {
     "appId": "club.bonk.notch",
     "asar": false,
@@ -30,7 +30,8 @@
       "music.py",
       "over-bar.py",
       "full-screen.py",
-      "tray.png"
+      "tray.png",
+      "full-screen.ps1"
     ],
     "linux": {
       "target": [
@@ -62,6 +63,35 @@
     },
     "electronLanguages": [
       "en-US"
-    ]
+    ],
+    "artifactName": "Bonk-Club.${ext}",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    }
   }
 }

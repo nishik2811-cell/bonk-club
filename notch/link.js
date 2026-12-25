@@ -6,12 +6,13 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
-const EVERY = 5000, GIVE_UP = 5 * 60e3;
+// The site runs on free plans, so ask gently: often only when something is about to happen.
+const RUNNING = 15e3, QUIET = 30e3, SOON = 5e3, GIVE_UP = 5 * 60e3;
 
 module.exports = async (address, show, struck) => {
   const url = new URL(address), site = url.origin, file = path.join(app.getPath("userData"), "link.json");
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("the site must use https");
-  let key = null, last = null, door = null, again, turn = 0;
+  let key = null, last = null, door = null, again, turn = 0, eager = 0;
 
   // ---- the key, locked with the computer's own password store when it has one
   const canLock = await safeStorage.isAsyncEncryptionAvailable().catch(() => false) && safeStorage.getSelectedStorageBackend?.() !== "basic_text";
@@ -44,8 +45,8 @@ module.exports = async (address, show, struck) => {
       if (mine !== turn) return;
       show({ linked: true, timer: null, focus: 25, ahead: 0, ...last, away: true }); // the countdown keeps going
     }
-    const t = last?.timer, ends = t && (t.state === "studying" || t.state === "break") ? t.endsAt - Date.now() - last.ahead + 400 : EVERY;
-    again = setTimeout(ask, Math.max(1000, Math.min(EVERY, ends)));
+    const t = last?.timer, ends = t && (t.state === "studying" || t.state === "break") ? t.endsAt - Date.now() - last.ahead + 400 : Infinity;
+    again = setTimeout(ask, Math.max(1000, Math.min(Date.now() < eager ? SOON : t ? RUNNING : QUIET, ends)));
   }
 
   // ---- connecting: the browser is sent to the site, and comes back to a door only this computer can reach
@@ -72,7 +73,7 @@ module.exports = async (address, show, struck) => {
   ask();
   return (word) => {
     if (word === "connect") { if (!key) connect(); }
-    else if (word === "start") shell.openExternal(site + "/study"); // picking what to study is easier there
+    else if (word === "start") { shell.openExternal(site + "/study"); eager = Date.now() + 2 * 60e3; ask(); } // picking what to study is easier there
     else if (/^(pause|resume|end|next|stop)$/.test(word)) ask(word);
   };
 };

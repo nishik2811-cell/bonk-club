@@ -626,7 +626,7 @@ let saved = null; // starts at the top, then remembers where you left it
 try { saved = JSON.parse(localStorage.getItem("spot")); } catch {}
 setSeason(q.get("season"));
 if (Array.isArray(saved) && ["top", "right", "bottom", "left"].includes(saved[0]) && saved[1] >= 0 && saved[1] <= 1) setSpot(saved[0], saved[1] * (/left|right/.test(saved[0]) ? B : FW));
-else setSpot("top", (Number(q.get("middle")) || innerWidth / 2) - L); // the middle of the screen, where the clock is
+else setSpot(q.get("edge") === "bottom" ? "bottom" : "top", (Number(q.get("middle")) || innerWidth / 2) - L); // the middle of the screen, where the clock is
 tick(); requestAnimationFrame(frame);
 </script>
 </html>

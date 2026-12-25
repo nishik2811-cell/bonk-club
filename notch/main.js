@@ -1,4 +1,4 @@
-// The Bonk Club notch: it takes the clock's place in Ubuntu's top bar.
+// The Bonk Club notch: it takes the clock's place in Ubuntu's top bar, and starts just above the taskbar or Dock elsewhere.
 // Usage: electron . --ozone-platform=x11 [--season=winter] [--seconds=N] [--length=820] [--site=http://localhost:3000] [--quiet] [--try-hits] [--shots=DIR]
 const { app, BrowserWindow, ipcMain, screen } = require("electron");
 const readline = require("node:readline");
@@ -7,11 +7,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const arg = (name, fallback) => app.commandLine.getSwitchValue(name) || fallback;
+const linux = process.platform === "linux", mac = process.platform === "darwin", windows = process.platform === "win32";
 const SEASONS = ["winter", "autumn", "rain", "summer", "spring"];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // On Linux it has to run this way to reach into the top bar, and that can only be chosen before it starts.
-const again = process.platform === "linux" && arg("ozone-platform", "") !== "x11";
+const again = linux && arg("ozone-platform", "") !== "x11";
 if (again) { app.relaunch({ args: [...process.argv.slice(1), "--ozone-platform=x11"] }); app.exit(); }
 if (!again && !arg("shots", "") && !app.requestSingleInstanceLock()) app.exit(); // already open: that one shows itself
 
@@ -19,7 +20,7 @@ app.whenReady().then(async () => {
   if (again) return;
   const W = Number(arg("length", "820"));
   const { bounds, workArea } = screen.getPrimaryDisplay();
-  const hasTopBar = workArea.y > bounds.y;
+  const hasTopBar = !windows && workArea.y > bounds.y; // on Windows that would be the taskbar, moved up
   const barH = hasTopBar ? Math.max(28, workArea.y - bounds.y) : 32;
   // The window covers the screen so the notch can glide round it, but only the notch itself is ever
   // really there: see setShape. One pixel short, or the desktop takes it for a full-screen app.
@@ -28,22 +29,34 @@ app.whenReady().then(async () => {
 
   const win = new BrowserWindow({
     ...full, title: "Bonk Club", frame: false, transparent: true, resizable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false, hasShadow: false,
+    ...(mac && { type: "panel", enableLargerThanScreen: true }), // may sit over the menu bar, and never takes the keyboard
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
 
+  if (!linux) win.setAlwaysOnTop(true, "screen-saver"); // above the menu bar, Dock and taskbar
+  if (mac) { app.dock?.hide(); win.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true }); } // but not over full-screen apps
+
   // Only the visible part exists for the mouse, so clicks beside it reach what's underneath.
+  // A Mac can't cut a window down, so there it lets every click through until the mouse is on the notch.
+  let part = null, touching = null;
+  if (mac) setInterval(() => {
+    if (win.isDestroyed() || !win.isVisible() || !part) return;
+    const p = screen.getCursorScreenPoint(), b = win.getBounds(), x = p.x - b.x - part.x, y = p.y - b.y - part.y;
+    const on = x >= 0 && y >= 0 && x < part.width && y < part.height;
+    if (on !== touching) win.setIgnoreMouseEvents(!(touching = on), { forward: true });
+  }, 40);
   ipcMain.on("notch-shape", (_e, r) => {
     const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height].map(Math.round);
-    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) win.setShape([{ x, y, width, height }]);
+    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) { part = { x, y, width, height }; if (!mac) win.setShape([part]); }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.on("console-message", (e) => { if (e.level === "error") console.error("PAGE ERROR", e.message, "line", e.lineNumber); });
   win.on("page-title-updated", (e) => e.preventDefault());
 
-  await win.loadFile("notch.html", { query: { frame: usable.join(), middle: String(bounds.width / 2), bar: String(barH), len: String(W), season: arg("season", "winter"), alone: arg("shots", "") && "1" } });
-  if (process.platform === "linux") {
+  await win.loadFile("notch.html", { query: { frame: usable.join(), middle: String(bounds.width / 2), bar: String(barH), len: String(W), edge: linux ? "top" : "bottom", season: arg("season", "winter"), alone: arg("shots", "") && "1" } });
+  if (linux) {
     const xid = win.getNativeWindowHandle().readUInt32LE(0);
     execFileSync("python3", [path.join(__dirname, "over-bar.py"), String(xid)]);
   }
@@ -57,7 +70,7 @@ app.whenReady().then(async () => {
   console.log(JSON.stringify({ barH, want: full, got: win.getBounds() }));
 
   const dir = arg("shots", "");
-  if (!dir && process.platform === "linux") { // tests never touch real music
+  if (!dir && linux) { // tests never touch real music
     const helper = spawn("python3", [path.join(__dirname, "music.py")], { stdio: ["pipe", "pipe", "ignore"] });
     helper.on("error", (e) => console.error("no music controls:", e.message));
     helper.stdin.on("error", () => {});
@@ -77,14 +90,16 @@ app.whenReady().then(async () => {
     ipcMain.on("notch-timer", (_e, word) => press(word));
     ipcMain.on("notch-close", parts.close);
     ipcMain.on("notch-hits-over", parts.hitsOver);
-    if (process.platform === "linux") {
-      const watch = spawn("python3", [path.join(__dirname, "full-screen.py"), String(win.getNativeWindowHandle().readUInt32LE(0))], { stdio: ["ignore", "pipe", "ignore"] });
+    if (!mac) { // a Mac keeps other windows off full-screen apps by itself
+      const [program, ...args] = linux ? ["python3", path.join(__dirname, "full-screen.py"), String(win.getNativeWindowHandle().readUInt32LE(0))]
+        : [path.join(process.env.SystemRoot || "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "full-screen.ps1"), String(process.pid)];
+      const watch = spawn(program, args, { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
       watch.on("error", (e) => console.error("can't tell when an app is full screen:", e.message));
-      readline.createInterface({ input: watch.stdout }).on("line", (l) => parts.fullScreen(l === "1"));
+      readline.createInterface({ input: watch.stdout }).on("line", (l) => parts.fullScreen(l.trim() === "1"));
       app.on("quit", () => watch.kill());
     }
   }
-  if (dir) await require("./shots.js")(win, dir, SEASONS).catch((e) => console.error("FAILED", e.message)).finally(() => app.quit());
+  if (dir) await require("./shots.js")(win, dir, SEASONS).then(() => app.quit(), (e) => { console.error("FAILED", e.stack); app.exit(1); });
   const seconds = Number(arg("seconds", "0"));
   if (seconds) setTimeout(() => app.quit(), seconds * 1000);
 });

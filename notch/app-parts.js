@@ -59,11 +59,13 @@ module.exports = (win, site, press) => {
   function struck(hits) { briefly.add("hit"); place(); win.webContents.send("hits", hits); }
   function hitsOver() { briefly.delete("hit"); place(); }
 
-  // ---- open at login: the file Linux desktops look for
+  // ---- open at login: Windows and Mac keep their own list, Linux desktops look for a file
+  const linux = process.platform === "linux", QUIETLY = ["--quiet"];
   const auto = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "autostart", "bonk-club.desktop");
-  const atLogin = () => fs.existsSync(auto);
+  const atLogin = () => linux ? fs.existsSync(auto) : app.getLoginItemSettings({ args: QUIETLY }).openAtLogin;
   function setAtLogin(on) {
-    if (!on) fs.rmSync(auto, { force: true });
+    if (!linux) app.setLoginItemSettings({ openAtLogin: on, args: QUIETLY });
+    else if (!on) fs.rmSync(auto, { force: true });
     else {
       fs.mkdirSync(path.dirname(auto), { recursive: true });
       fs.writeFileSync(auto, `[Desktop Entry]\nType=Application\nName=Bonk Club\nTryExec=${process.execPath}\nExec="${process.execPath}" --ozone-platform=x11 --quiet\nIcon=bonk-club\nX-GNOME-Autostart-enabled=true\n`);
@@ -71,8 +73,9 @@ module.exports = (win, site, press) => {
     menu();
   }
 
-  // ---- the small menu in the top bar
-  const tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "tray.png")));
+  // ---- the small menu in the top bar, or by the clock on Windows
+  const icon = nativeImage.createFromPath(path.join(__dirname, "tray.png"));
+  const tray = new Tray(process.platform === "darwin" ? icon.resize({ height: 18 }) : icon);
   tray.setToolTip("Bonk Club");
   tray.on("click", byHand);
   function menu() {
@@ -81,7 +84,7 @@ module.exports = (win, site, press) => {
       { label: "Open Bonk Club", click: () => shell.openExternal(site) },
       { type: "separator" },
       now.linked ? { label: "Connected (change it on your profile)", click: () => shell.openExternal(site + "/profile") } : { label: "Connect to your account…", click: () => { byHand(); press("connect"); } },
-      ...(app.isPackaged && process.platform === "linux" ? [{ label: "Open when I log in", type: "checkbox", checked: atLogin(), click: (item) => setAtLogin(item.checked) }] : []),
+      ...(app.isPackaged ? [{ label: "Open when I log in", type: "checkbox", checked: atLogin(), click: (item) => setAtLogin(item.checked) }] : []),
       { type: "separator" },
       { label: "Quit", click: () => app.quit() },
     ]));
