@@ -43,7 +43,7 @@ export default function Privacy() {
         </ul>
 
         <h2>Deleting your account</h2>
-        <p>Ask the friend who runs the site, or reply to any email from {APP}. Your account and everything in it will be deleted. The database's recovery history can hold a copy for a little longer. If you connected Classroom, disconnect it first so Google knows too.</p>
+        <p>Press Delete account at the bottom of your profile. We email you a PIN, you type it in and confirm, and your account and everything in it are deleted straight away. If you connected Classroom, that's disconnected too. The database's recovery history can hold a copy for a little longer. If you can't sign in, ask the friend who runs the site.</p>
 
         <p className="quiet">Last changed on 25 December 2026. <Link href="/sign-in">Back to {APP}</Link></p>
       </div>

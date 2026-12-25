@@ -5,7 +5,7 @@ import { disconnectNotch } from "../study-actions";
 import { Hero } from "../hero";
 import { Stories } from "../stories";
 import { Badges, Numbers } from "./parts";
-import { Members, SeesForm, ShareForm, UsernameForm } from "./profile-ui";
+import { DeleteAccount, Members, SeesForm, ShareForm, UsernameForm } from "./profile-ui";
 import { AimBar } from "../goals/aims";
 import { aimsOf } from "@/lib/aims";
 import { linkOf } from "@/lib/classroom";
@@ -42,6 +42,7 @@ export default async function Profile() {
         <p className="quiet">Signed in as {person.email}. Only you can see that.</p>
         {members.length > 0 && <details className="add"><summary>People on this site ({members.length})</summary><Members people={members} /></details>}
         <form action={signOut} className="out"><button className="small" type="submit">Sign out</button></form>
+        <div className="leave"><DeleteAccount email={person.email} handsOver={members.length > 0} /></div>
       </section>
     </>
   );

@@ -9,6 +9,7 @@ const PROBLEMS: Record<string, string> = {
   cancelled: "You left Google before finishing. Try again when you're ready.",
   unverified: "Google hasn't confirmed that email address yet.",
   invite: "You're not in the group yet. Open the invite link from your friend first.",
+  deleted: "Your account is deleted, and everything in it.",
   other_google: "That email is already used with a different Google account here.",
 };
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {

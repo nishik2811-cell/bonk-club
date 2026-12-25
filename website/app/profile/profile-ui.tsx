@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState, useTransition } from "react";
+import { checkPin, deleteAccount, emailPin } from "../actions";
 import { answer, saveSees, saveUsername, share } from "../friend-actions";
 import { removePerson } from "../goal-actions";
 import { SeesField } from "../sees";
@@ -43,6 +44,42 @@ export function Unfriend({ id, name }: { id: string; name: string }) {
   const [asking, ask] = useState(false), [busy, go] = useTransition();
   if (!asking) return <button className="plain" type="button" onClick={() => ask(true)}>Remove friend</button>;
   return <div className="sure"><p>Stop being friends with {name}? You won't see each other's progress any more, except in a study group you're both in. They aren't told.</p><button className="small danger" type="button" disabled={busy} onClick={() => go(() => answer(id, "unfriend"))}>Remove friend</button><button className="plain" type="button" autoFocus onClick={() => ask(false)}>Stay friends</button></div>;
+}
+export function DeleteAccount({ email, handsOver }: { email: string; handsOver: boolean }) {
+  const [open, show] = useState(false), cancel = () => show(false);
+  if (!open) return <button className="plain" type="button" onClick={() => show(true)}>Delete account</button>;
+  return <AskForPin email={email} handsOver={handsOver} cancel={cancel} />;
+}
+function AskForPin({ email, handsOver, cancel }: { email: string; handsOver: boolean; cancel: () => void }) {
+  const [state, send, busy] = useActionState(emailPin, undefined);
+  if (state?.sent) return <TypePin key={state.sent} email={email} again={state.again} send={send} sending={busy} cancel={cancel} />;
+  return (
+    <form action={send} className="sure">
+      <p>Your goals, study time, badges, stories and friends are deleted for good, and nobody can bring them back.{handsOver && " Whoever has been here longest will run the site after you."}</p>
+      <p>To check it's you, we'll email a PIN to {email}.</p>
+      {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      <button className="small danger" disabled={busy}>{busy ? "Sending…" : "Email me a PIN"}</button><button className="plain" type="button" autoFocus onClick={cancel}>Keep my account</button>
+    </form>
+  );
+}
+function TypePin({ email, again, send, sending, cancel }: { email: string; again?: boolean; send: () => void; sending: boolean; cancel: () => void }) {
+  const [state, check, busy] = useActionState(checkPin, undefined), [last, remove, going] = useActionState(deleteAccount, undefined);
+  if (state?.note) return (
+    <form action={remove} className="sure">
+      <input type="hidden" name="note" value={state.note} />
+      <p role="status"><strong>Delete your account for good?</strong> This is the last step, and it can't be undone.</p>
+      {last?.error && <p className="problem" role="alert">{last.error}</p>}
+      <button className="small danger" disabled={going}>{going ? "Deleting…" : "Yes, delete it"}</button><button className="plain" type="button" autoFocus onClick={cancel}>Keep my account</button>
+    </form>
+  );
+  return (
+    <form action={check} className="sure">
+      <p role="status">{again ? `We sent a PIN to ${email} less than a minute ago. Use that one, or wait a minute for a new one.` : `We sent a PIN to ${email}. It works for 15 minutes. Nothing there? Look in spam.`}</p>
+      <label className="pin"><span>PIN</span><input name="pin" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required autoFocus /></label>
+      {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      <button className="small" disabled={busy}>{busy ? "Checking…" : "Continue"}</button><button className="plain" type="submit" formAction={send} formNoValidate disabled={sending}>Send a new PIN</button><button className="plain" type="button" onClick={cancel}>Keep my account</button>
+    </form>
+  );
 }
 // Only for whoever runs the site: takes someone off it altogether.
 export function Members({ people }: { people: { id: string; name: string; username: string }[] }) {

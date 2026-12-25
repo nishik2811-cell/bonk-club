@@ -1,10 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
 import * as auth from "@/lib/auth";
+import { disconnect } from "@/lib/classroom";
 import { query } from "@/lib/db";
 import { sendMail } from "@/lib/mail";
 import { goodAsk } from "@/lib/notch";
-import { letIn, letOut } from "@/lib/session";
+import { letIn, letOut, me } from "@/lib/session";
 import { siteUrl } from "@/lib/site";
 
 export type FormState = { error?: string; sent?: string; devLink?: string; name?: string; email?: string } | undefined;
@@ -79,4 +80,30 @@ export async function confirm(_: FormState, f: FormData): Promise<FormState> {
 export async function signOut() {
   await letOut();
   redirect("/sign-in");
+}
+
+// ---- deleting your own account: a PIN by email, then the PIN back, then one last yes
+export type PinState = { error?: string; sent?: number; again?: boolean; note?: string } | undefined;
+async function who() { const p = await me(); if (!p) redirect("/sign-in"); return p; }
+
+export async function emailPin(): Promise<PinState> {
+  const p = await who(), made = await auth.newPin(query, p.id);
+  if ("no" in made) return made.no === "recent" ? { sent: Date.now(), again: true } : { error: `That's ${auth.PINS_A_DAY} PINs in a day, which is the limit. Try again tomorrow.` };
+  await sendMail({ to: p.email, name: p.name, subject: "Your PIN to delete your account", pin: made.pin,
+    line: `Type this PIN on your profile to delete your account. It works for ${auth.PIN_MINUTES} minutes.`,
+    note: "If you didn't ask for this, don't share the PIN. Nothing is deleted without it, but someone may be using your account, so sign out and choose a new password." });
+  return { sent: Date.now() };
+}
+export async function checkPin(_: PinState, f: FormData): Promise<PinState> {
+  const p = await who(), r = await auth.checkPin(query, p.id, text(f, "pin"));
+  if (r !== "right") return { error: r === "wrong" ? "That PIN isn't right. Check the newest email." : "That PIN doesn't work any more. Get a new one." };
+  return { note: auth.signNote("delete", { id: p.id }, 10) };
+}
+export async function deleteAccount(_: PinState, f: FormData): Promise<PinState> {
+  const p = await who();
+  if (auth.readNote<{ id: string }>("delete", text(f, "note"))?.id !== p.id) return { error: "That took too long. Cancel and get a new PIN." };
+  await disconnect(query, p.id); // takes the Classroom permission back at Google as well
+  await auth.deleteAccount(query, p.id);
+  await letOut();
+  redirect("/sign-in?problem=deleted");
 }

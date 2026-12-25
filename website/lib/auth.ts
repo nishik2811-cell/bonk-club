@@ -1,6 +1,6 @@
 // Who can get in, and how. Follows SkillSwap's sign-in: Google, or email and password with a
 // confirmed address. Every function takes the database, so the tests use a private one.
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Query } from "./db.ts";
 
@@ -134,6 +134,40 @@ export async function resetPassword(q: Query, token: string, password: string) {
      where id in (select user_id from t) returning id`, [sha256(token), await hashPassword(password)]);
   if (u) await maybeRunGroup(q, u.id);
   return u?.id ?? null;
+}
+
+// ---- deleting your own account: a PIN by email first, so a phone left open isn't enough
+export const PIN_MINUTES = 15, PINS_A_DAY = 5;
+const pinHash = (userId: string, salt: string, pin: string) => `${salt}.${sign("pin", `${userId}:${salt}:${pin}`)}`;
+export async function newPin(q: Query, userId: string): Promise<{ pin: string } | { no: "recent" | "limit" }> {
+  const pin = String(randomInt(1e6)).padStart(6, "0");
+  const [made] = await q(
+    `insert into email_tokens (token_hash, user_id, purpose, expires_at)
+     select $1, $2, 'delete', now() + make_interval(mins => $3)
+     where not exists (select 1 from email_tokens where user_id = $2 and purpose = 'delete' and created_at > now() - interval '1 minute')
+       and (select count(*) from email_tokens where user_id = $2 and purpose = 'delete' and created_at > now() - interval '1 day') < $4
+     returning 1`, [pinHash(userId, newToken(), pin), userId, PIN_MINUTES, PINS_A_DAY]);
+  if (made) return { pin };
+  const [recent] = await q("select 1 from email_tokens where user_id = $1 and purpose = 'delete' and created_at > now() - interval '1 minute'", [userId]);
+  return { no: recent ? "recent" : "limit" };
+}
+// Only the newest PIN counts. The try is counted before it's compared, so many guesses sent at once can't slip past the limit.
+export async function checkPin(q: Query, userId: string, typed: string): Promise<"right" | "wrong" | "over"> {
+  const [t] = await q<{ token_hash: string; tries: number }>(
+    `update email_tokens set tries = tries + 1
+     where token_hash = (select token_hash from email_tokens where user_id = $1 and purpose = 'delete' order by created_at desc limit 1)
+       and used_at is null and expires_at > now() and tries < $2 returning token_hash, tries`, [userId, MAX_TRIES]);
+  if (!t) return "over";
+  if (!same(t.token_hash, pinHash(userId, t.token_hash.split(".")[0], typed.replace(/\D/g, "")))) return t.tries >= MAX_TRIES ? "over" : "wrong";
+  const used = await q("update email_tokens set used_at = now() where token_hash = $1 and used_at is null returning 1", [t.token_hash]);
+  return used.length ? "right" : "over";
+}
+// Everything someone saved goes with them. Groups they leave empty go too, and if they ran the site, whoever has been here longest takes over.
+export async function deleteAccount(q: Query, userId: string) {
+  await q("delete from users where id = $1", [userId]);
+  await q("delete from study_groups g where not exists (select 1 from group_members m where m.group_id = g.id and m.joined_at is not null)");
+  const [next] = await q<{ id: string }>("select id from users where email_verified_at is not null order by id limit 1");
+  if (next) await maybeRunGroup(q, next.id);
 }
 
 // ---- Google

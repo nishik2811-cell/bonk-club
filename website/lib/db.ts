@@ -35,6 +35,7 @@ create table if not exists email_tokens (
   used_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table email_tokens add column if not exists tries int not null default 0; -- only for PINs, which are short enough to guess
 -- Past days never change: editing a goal ends this row and adds one that starts tomorrow.
 create table if not exists goals (
   id bigint generated always as identity primary key,
