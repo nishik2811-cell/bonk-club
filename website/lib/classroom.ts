@@ -89,7 +89,12 @@ export async function sync(q: Query, me: string, now = Date.now()) {
 // ---- connecting
 export async function connect(q: Query, me: string, code: string): Promise<"connected" | "unticked"> {
   const t = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri() }), given = (t.scope ?? "").split(" ");
-  if (!t.refresh_token || !SCOPES.every((s) => given.includes(s))) return "unticked"; // Google lets people untick parts of it
+  // Google often gives back the coursework permission under its other name. It's the same one.
+  const missing = SCOPES.filter((s) => !given.includes(s) && !given.includes(s.replace("coursework.me", "student-submissions.me")));
+  if (!t.refresh_token || missing.length) { // Google lets people untick parts of it
+    console.error("[classroom] not connected. Missing:", missing.join(" ") || "the key to keep checking", "| given:", t.scope);
+    return "unticked";
+  }
   await q("with old as (delete from homework where user_id = $1) insert into classroom (user_id, token) values ($1, $2) on conflict (user_id) do update set token = excluded.token, expired = false, checked_at = null", [me, seal(t.refresh_token)]);
   await sync(q, me);
   return "connected";

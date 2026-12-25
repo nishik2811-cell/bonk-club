@@ -60,3 +60,8 @@ test("disconnecting removes everything, also when Google can't be reached", asyn
   reply = () => { throw new Error("offline"); }; await c.disconnect(q, u);
   assert.equal(asked.at(-1)!.pathname, "/revoke"); assert.deepEqual([await c.linkOf(q, u), await c.homeworkOf(q, u)], [undefined, []]);
 });
+
+test("the coursework permission counts under Google's other name for it too", async () => {
+  const v = await person(); reply = () => Response.json({ access_token: "a", refresh_token: "r", scope: scope.replace("coursework.me", "student-submissions.me") });
+  assert.equal(await c.connect(q, v, "code"), "connected");
+});

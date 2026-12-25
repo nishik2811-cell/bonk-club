@@ -11,7 +11,7 @@ createServer((req, res) => {
   let body = ""; req.on("data", (d) => (body += d)).on("end", () => {
     const json = (o) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
     const form = new URLSearchParams(body), at = (days) => { const d = new Date(Date.now() + days * 864e5); return { dueDate: { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }, dueTime: { hours: 18, minutes: 29 } }; };
-    if (form.get("code")?.startsWith("class") || form.get("grant_type") === "refresh_token") return json({ access_token: "a", refresh_token: form.has("code") ? "r" : undefined, scope: "https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly" });
+    if (form.get("code")?.startsWith("class") || form.get("grant_type") === "refresh_token") return json({ access_token: "a", refresh_token: form.has("code") ? "r" : undefined, scope: "https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.student-submissions.me.readonly" });
     if (u.pathname === "/revoke") return json({});
     if (u.pathname === "/v1/courses") return json({ courses: [{ id: "1", name: "Data Structures (15B11CI311)" }, { id: "2", name: "Physics Lab" }] });
     if (u.pathname.endsWith("/studentSubmissions")) return json({ studentSubmissions: [{ courseWorkId: "a", state: "CREATED" }, { courseWorkId: "b", state: "TURNED_IN" }] });
