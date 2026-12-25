@@ -243,12 +243,14 @@ async function setUp(pool: import("pg").Pool) {
       await db.query("insert into set_up (version) values ($1)", [version]);
     }
     await db.query("commit");
-  } catch (e) { await db.query("rollback").catch(() => {}); throw e; } finally { db.release(); }
+    db.release();
+  } catch (e) { db.release(true); throw e; } // closing the connection undoes everything since "begin"
 }
 
 async function hostedDb(url: string): Promise<Query> {
   const { Pool } = (await import("pg")).default;
-  const pool = new Pool({ connectionString: url, max: 5 });
+  // A connection can die without a word while Vercel has this copy paused. Give up after 10 seconds and drop it, so a refresh works.
+  const pool = new Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000, query_timeout: 10_000 });
   pool.on("error", (e) => console.error("Lost an idle database connection:", e.message)); // the database sleeps when quiet; without this the site would crash
   attachDatabasePool(pool); // closes idle connections before Vercel pauses this copy of the site
   await setUp(pool);
