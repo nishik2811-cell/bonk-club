@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Door } from "../hero";
+import { APP } from "@/lib/site";
+
+export const metadata: Metadata = { title: `Privacy · ${APP}` };
+
+// Google asks for this page. Keep it true: change it when the site starts keeping or sending something new.
+export default function Privacy() {
+  return (
+    <Door>
+      <div className="terms">
+        <h1>Privacy</h1>
+        <p>{APP} is a small study tracker for a group of friends. There are no ads and no tracking, and nothing about you is sold.</p>
+
+        <h2>What it keeps</h2>
+        <ul>
+          <li>Your name, username, email address and time zone. If you use a password, only a scrambled version that can't be turned back into it.</li>
+          <li>What you do here: goals, study time, plans, badges, stories, friends, groups and hits.</li>
+          <li>One cookie that keeps you signed in for up to 90 days.</li>
+        </ul>
+
+        <h2>Who sees it</h2>
+        <ul>
+          <li>Anyone who has joined can find your name and username.</li>
+          <li>You choose who sees your goals, streak, hours and badges: everyone here, friends, or only you. People in your study groups count as friends for this.</li>
+          <li>Other members never see your email address. Whoever runs the site looks after the database, so they could.</li>
+        </ul>
+
+        <h2>If you use Google</h2>
+        <ul>
+          <li>Signing in gives {APP} your name, your email address and an ID number for your Google account.</li>
+          <li>Connecting Google Classroom is optional and read-only. It reads your classes, your coursework and whether you've handed it in, only to show you what's due.</li>
+          <li>It keeps the class, title, link and due date of work that's still open, and an encrypted key to check for more. Other members can't see any of it.</li>
+          <li>What comes from Google is never used for ads, sold, or given to the AI planner.</li>
+          <li>Disconnect Classroom on your profile and all of that is deleted. You can also take access back in your <a href="https://myaccount.google.com/connections">Google account</a>.</li>
+        </ul>
+
+        <h2>Who helps run it</h2>
+        <ul>
+          <li>Vercel runs the site, Neon holds the database and Gmail sends the emails.</li>
+          <li>If you use the AI planner, your goal goes to Tavily, which searches the web. Your goal, your level, your times and the topics in your plan go to NVIDIA, which writes it. Your name and email address don't.</li>
+        </ul>
+
+        <h2>Deleting your account</h2>
+        <p>Ask the friend who runs the site, or reply to any email from {APP}. Your account and everything in it will be deleted. The database's recovery history can hold a copy for a little longer. If you connected Classroom, disconnect it first so Google knows too.</p>
+
+        <p className="quiet">Last changed on 25 December 2026. <Link href="/sign-in">Back to {APP}</Link></p>
+      </div>
+    </Door>
+  );
+}

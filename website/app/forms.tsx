@@ -53,6 +53,7 @@ export function JoinForm({ google }: { google: boolean }) {
         <button type="submit" disabled={busy}>{busy ? "Joining…" : "Join"}</button>
       </form>
       <p className="quiet">Already in? <Link href="/sign-in">Sign in</Link></p>
+      <p className="quiet"><Link href="/privacy">Privacy</Link></p>
     </>
   );
 }
@@ -75,6 +76,7 @@ export function SignInForm({ google, problem, notch }: { google: boolean; proble
       <p className="quiet"><Link href="/forgot">Forgot your password?</Link></p>
       {notch && google && <p className="quiet">If you use Google, press Connect in the notch again once you're in.</p>}
       <p className="quiet">New here? You need the invite link from a friend.</p>
+      <p className="quiet"><Link href="/privacy">Privacy</Link></p>
     </>
   );
 }
