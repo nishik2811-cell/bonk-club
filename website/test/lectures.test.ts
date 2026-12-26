@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { deflateRawSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { deflateRawSync, gunzipSync } from "node:zlib";
 import { test } from "node:test";
-import { cleanLectures, lectureDay, lecturesAsk, outline, readLecture, shareOut, type Lecture } from "../lib/lectures.ts";
+import { brief, cleanLectures, lectureDay, lecturesAsk, outline, readLecture, shareOut, type Lecture } from "../lib/lectures.ts";
 import { readWeights } from "../lib/planner.ts";
 
 // The smallest zip that works, with one packed file per name.
@@ -21,15 +22,23 @@ const slide = (t: string) => `<p:sld><a:t>${t}</a:t><a:t>more</a:t></p:sld>`;
 test("a PowerPoint is read slide by slide, in order", async () => {
   const l = (await readLecture(new File([zip([["ppt/slides/slide10.xml", slide("Last")], ["ppt/slides/slide2.xml", slide("B &amp; C")], ["ppt/slides/slide1.xml", slide("Intro")], ["ppt/notes.xml", "x"]])], "Lecture 1.pptx"))) as Lecture;
   assert.deepEqual(l, { name: "Lecture 1", pages: 3, words: 8, text: "1: Intro more | 2: B & C more | 3: Last more" });
-  assert.match(String(await readLecture(new File(["hello"], "bad.pptx"))), /couldn't be read/); assert.match(String(await readLecture(new File(["x"], "old.ppt"))), /isn't a PDF or a \.pptx/);
+  assert.match(String(await readLecture(new File(["hello"], "bad.pptx"))), /couldn't be read/); assert.match(String(await readLecture(new File(["x"], "old.ppt"))), /couldn't be read/);
+});
+test("an old PowerPoint is read in the order it's shown, with what was typed in boxes", async () => {
+  const l = (await readLecture(new File([gunzipSync(readFileSync(new URL("./old.ppt.gz", import.meta.url)))], "Unit 2.ppt"))) as Lecture;
+  assert.deepEqual([l.name, l.pages], ["Unit 2", 3]); assert.match(l.text, /^1: .*Threaded trees.* \| 2: .*Leftist trees.*meld.* \| 3: .*Loser trees/);
+});
+test("what's on every slide doesn't use up the room", () => {
+  const l = outline("A.pdf", 6, ["Trees", "Heaps", "Graphs", "Tries", "Sorting", "Hashing"].map((t, i) => `Dept of CS Data Structures 2026 ${t} by hand ${i}`)); assert.match(l.text, /^1: Trees by hand 0 \| 2: Heaps by hand 1/); assert.equal(l.words, 60);
+  const all = Array.from({ length: 20 }, (_, i) => outline(`L${i}`, 60, Array.from({ length: 60 }, (_, n) => `Page${n} ${"abc ".repeat(200)}x${n}`))); assert.ok(brief(all[0], 20).length <= 3000 && /60: Page59/.test(brief(all[0], 20)) && lecturesAsk(all, 60, 40).length < 75000);
 });
 test("a long file still fits, start to end", () => {
   const l = outline("Big.pdf", 700, Array.from({ length: 400 }, (_, i) => `Heading ${i + 1} ${"word ".repeat(200)}`));
-  assert.ok(l.text.length <= 2000 && /\b39\d: Heading/.test(l.text), l.text.slice(-60)); assert.equal(l.pages, 700);
+  assert.ok(l.text.length <= 12000 && /\b39\d: Heading/.test(l.text), l.text.slice(-60)); assert.equal(l.pages, 700);
 });
 test("only what a lecture should have is kept from what's sent", () => {
   assert.deepEqual(cleanLectures("{bad"), []); assert.deepEqual(cleanLectures('{"a":1}'), []);
-  assert.deepEqual(cleanLectures(JSON.stringify([{ name: "A\u0000", pages: 10, words: -4, text: "x".repeat(9000), hours: 500, hard: 9 }, { name: "", pages: 3 }, { name: "B" }, null])), [{ name: "A", pages: 10, words: 0, text: "x".repeat(2000) }]);
+  assert.deepEqual(cleanLectures(JSON.stringify([{ name: "A\u0000", pages: 10, words: -4, text: "x".repeat(20000), hours: 500, hard: 9 }, { name: "", pages: 3 }, { name: "B" }, null])), [{ name: "A", pages: 10, words: 0, text: "x".repeat(12000) }]);
   assert.equal(cleanLectures(JSON.stringify(Array(50).fill({ name: "A", pages: 1 }))).length, 20);
 });
 test("long and hard lectures get more of the plan, and short ones share", () => {

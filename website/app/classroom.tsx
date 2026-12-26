@@ -4,6 +4,7 @@ import { CheckButton } from "./classroom-ui";
 import type { Person } from "@/lib/auth";
 import { dueText, hiddenWork, homeworkOf, isStale, linkOf, sync } from "@/lib/classroom";
 import { query } from "@/lib/db";
+import { TROUBLE } from "@/lib/named";
 import { googleReady } from "@/lib/google";
 
 const SAID: Record<string, string> = {
@@ -26,7 +27,8 @@ export async function Classroom({ person, said }: { person: Person; said?: strin
     <section>
       <h2 className="tag soft">Due in Classroom</h2>
       {link.expired && <div className="connect"><div><b>Classroom needs connecting again</b><small>Google ends the connection now and then. This list may be out of date.</small></div><Connect again /></div>}
-      {next.length > 0 ? <List of={next.slice(0, 5)} /> : <p>Nothing due that you haven&apos;t handed in.</p>}
+      {link.problem && !link.expired && <div className="connect"><div><b>Classroom couldn&apos;t be read</b><small>{TROUBLE[link.problem]}{work.length > 0 && " This list may be out of date."}</small></div>{link.problem === "blocked" && <Connect again />}</div>}
+      {next.length > 0 ? <List of={next.slice(0, 5)} /> : !link.problem && !link.expired && <p>Nothing due that you haven&apos;t handed in.</p>}
       {next.length > 5 && <details><summary>{next.length - 5} more</summary><List of={next.slice(5)} /></details>}
       {late.length > 0 && <details><summary>{late.length} past the due date</summary><List of={late} /></details>}
       {hidden > 0 && <form action={showWork} className="linked"><small>{hidden} hidden here. {hidden === 1 ? "It's" : "They're"} still in Classroom.</small><button className="plain">Show again</button></form>}

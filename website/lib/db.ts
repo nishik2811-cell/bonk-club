@@ -268,7 +268,7 @@ alter table plans add column if not exists exams boolean not null default false;
 alter table plan_days add column if not exists exam_id bigint references exams on delete set null; -- the exam it's for: no use once that's over
 alter table plans add column if not exists span int; -- how many days it runs for; without it, whole weeks
 alter table plans add column if not exists daily_minutes int; -- what a normal day asks for: more than one topic when time is short. Without it, one topic
-alter table plans add column if not exists lectures jsonb not null default '[]'; -- the lecture files they added: name, length, a few words from each page, and how long it should take
+alter table plans add column if not exists lectures jsonb not null default '[]'; -- the lecture files they added: name, length, the words on their pages (shortened), and how long it should take
 alter table todos add column if not exists days int not null default 0; -- the weekdays it comes back on, Monday first, from "day" on. 0 is once
 alter table todos add column if not exists until date; -- the last day it can come back on
 create table if not exists todo_ticks ( -- the days a repeating one was done, or was taken off
@@ -282,6 +282,7 @@ alter table group_members add column if not exists role smallint not null defaul
 alter table study_groups add column if not exists adds text not null default 'admins' check (adds in ('admins', 'all')); -- who can ask people in
 alter table study_groups add column if not exists picture_key text unique;
 alter table study_groups add column if not exists picture bytea;
+alter table classroom add column if not exists problem text; -- why the last check didn't work, see TROUBLE in lib/named.ts
 alter table homework add column if not exists hidden boolean not null default false; -- they don't want to see it here; it stays in Classroom
 create table if not exists plan_chat ( -- what was said about a plan
   id bigint generated always as identity primary key,

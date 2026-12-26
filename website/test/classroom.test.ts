@@ -47,6 +47,14 @@ test("handing in clears it, and a class that can't be read keeps its list", asyn
   reply = () => new Response("", { status: 503 }); await c.sync(q, u, NOW);
   assert.equal((await c.homeworkOf(q, u)).length, 1); assert.equal((await c.linkOf(q, u))!.expired, false);
 });
+test("it says why Classroom said no, and forgets it once it works", async () => {
+  reply = google(); const u = await person(); await c.connect(q, u, "code"); const no = (error: object) => (url: URL) => (url.pathname === "/token" ? Response.json({ access_token: "a", scope: `${scope} https://www.googleapis.com/auth/classroom.announcements.readonly https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly` }) : Response.json({ error }, { status: 403 }));
+  for (const [error, why] of [[{ message: "@ClassroomApiDisabled The user is not permitted to access the Classroom API.", status: "PERMISSION_DENIED" }, "blocked"], [{ message: "@ClassroomDisabled The user is not permitted to access Classroom.", status: "PERMISSION_DENIED" }, "blocked"],
+    [{ message: "Google Classroom API has not been used in project 1 before or it is disabled.", status: "PERMISSION_DENIED", details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "SERVICE_DISABLED" }] }, "off"], [{ message: "No", status: "PERMISSION_DENIED" }, "failed"]] as const) {
+    reply = no(error); await c.sync(q, u, NOW); assert.equal((await c.linkOf(q, u))!.problem, why); assert.equal(await c.posted(q, u), why);
+  }
+  reply = google(); await c.sync(q, u, NOW); assert.equal((await c.linkOf(q, u))!.problem, null);
+});
 test("a connection Google has ended says so, and unticked boxes aren't saved", async () => {
   reply = google(); const u = await person(); await c.connect(q, u, "code");
   reply = () => Response.json({ error: "invalid_grant" }, { status: 400 }); await c.sync(q, u);
@@ -68,12 +76,12 @@ test("the coursework permission counts under Google's other name for it too", as
 
 test("lectures come by class, newest first, without what can't be read, and only with permission", async () => {
   const more = ["courseworkmaterials", "announcements"].map((s) => `https://www.googleapis.com/auth/classroom.${s}.readonly`), file = (id: string, title: string, alternateLink = "https://drive.google.com/x") => ({ driveFile: { driveFile: { id, title, alternateLink } } });
-  const lists: Record<string, object> = { "1/courseWorkMaterials": { courseWorkMaterial: [{ title: "Unit 1", creationTime: "2026-11-01T00:00:00Z", materials: [file("a", "L1.pdf"), file("b", "L1.ppt"), { link: { url: "https://x" } }] }] }, "1/announcements": { announcements: [{ text: " Slides\nfor today", creationTime: "2026-12-01T00:00:00Z", materials: [file("c", "Joins v1.2", "https://docs.google.com/presentation/d/c"), file("a", "L1.pdf")] }] } };
+  const lists: Record<string, object> = { "1/courseWorkMaterials": { courseWorkMaterial: [{ title: "Unit 1", creationTime: "2026-11-01T00:00:00Z", materials: [file("a", "L1.pdf"), file("b", "L1.mp4"), file("p", "L2.ppt"), { link: { url: "https://x" } }] }] }, "1/announcements": { announcements: [{ text: " Slides\nfor today", creationTime: "2026-12-01T00:00:00Z", materials: [file("c", "Joins v1.2", "https://docs.google.com/presentation/d/c"), file("a", "L1.pdf")] }] } };
   let given = scope; const classes = (url: URL) => url.pathname === "/token" ? Response.json({ access_token: "acc", refresh_token: "ref", scope: given }) : url.pathname === "/v1/courses" ? google()(url) : /Materials|announcements/.test(url.pathname) ? (url.pathname.includes("/2/ann") ? new Response("", { status: 403 }) : Response.json(lists[url.pathname.slice("/v1/courses/".length)] ?? {})) : google()(url);
   const u = await person(); assert.equal(await c.posted(q, u), "connect");
   reply = classes; await c.connect(q, u, "code"); assert.equal(await c.posted(q, u), "again"); // connected before this existed
   given = `${scope} ${more.join(" ")}`; const got = await c.posted(q, u); assert.ok(Array.isArray(got));
-  assert.deepEqual(got.map((x) => [x.name, x.files.map((f) => [f.id, f.post]), x.other, x.failed]), [["CS", [["a", "Slides for today"], ["c", "Slides for today"]], 1, false], ["Physics", [], 0, true]]);
+  assert.deepEqual(got.map((x) => [x.name, x.files.map((f) => [f.id, f.post]), x.other, x.failed]), [["CS", [["a", "Slides for today"], ["c", "Slides for today"], ["p", "Unit 1"]], 1, false], ["Physics", [], 0, true]]);
   given = `${scope} ${more[0]}`; asked = []; await c.posted(q, u); assert.ok(!asked.some((x) => x.pathname.endsWith("/announcements"))); // only what was allowed
   reply = () => Response.json({ error: "invalid_grant" }, { status: 400 }); assert.equal(await c.posted(q, u), "again"); assert.equal((await c.linkOf(q, u))!.expired, true);
   assert.deepEqual(new URL(c.classroomUrl("s")).searchParams.get("scope")!.split(" ").filter((s) => more.includes(s)), more);

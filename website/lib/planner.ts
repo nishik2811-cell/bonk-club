@@ -3,8 +3,8 @@
 import type { Query } from "./db.ts";
 import { examsOf, type Exam } from "./calendar.ts";
 import { addDays, daysText, minutesText, WEEKDAYS } from "./days.ts";
-import { lectureDay, lecturesAsk, lectureText, roughHours, type Lecture } from "./lectures.ts";
-import { activePlan, activePlans, arrange, examDays, EXAM_WEEKS, MOST_TRIMS, reached, saveDays, settle, sittings, sizes, spanText, MOST_PLANS, NEW_A_MONTH, pace, plain, topicsOf, TRIES_A_MONTH, ways, type PlanInput, type Source, type Topic } from "./plan.ts";
+import { brief, lectureDay, lecturesAsk, lectureText, roughHours, type Lecture } from "./lectures.ts";
+import { activePlan, activePlans, arrange, examDays, EXAM_WEEKS, MOST_TRIMS, reached, saveDays, settle, sittings, sizes, spanText, MOST_PLANS, pace, plain, plansLeft, topicsOf, ways, type PlanInput, type Source, type Topic } from "./plan.ts";
 
 export const aiReady = () => Boolean(process.env.NVIDIA_API_KEY && process.env.TAVILY_API_KEY);
 export type Found = Source & { text: string };
@@ -130,7 +130,7 @@ export function readWeights(answer: string, all: Lecture[], exams: Exam[] = []):
 export async function weigh(all: Lecture[], about: string, exams: Exam[] = []): Promise<Lecture[]> {
   const fresh = all.filter((l) => !l.hours);
   if (!fresh.length) return all;
-  const got = await think([{ role: "system", content: WEIGH }, { role: "user", content: `${about}\n${exams.map((e, i) => `Exam ${i + 1}: ${e.subject}, ${HARD[e.feel]}${e.parts ? `, especially ${e.parts}` : ""}`).join("\n")}\n\n${fresh.map((l, i) => `Lecture ${i + 1}: ${l.name}, ${l.pages} pages, ${l.words} words. ${l.text || "(no text could be read)"}`).join("\n")}` }], 300 + fresh.length * 60, (a) => readWeights(a, fresh, exams))
+  const got = await think([{ role: "system", content: WEIGH }, { role: "user", content: `${about}\n${exams.map((e, i) => `Exam ${i + 1}: ${e.subject}, ${HARD[e.feel]}${e.parts ? `, especially ${e.parts}` : ""}`).join("\n")}\n\n${fresh.map((l, i) => `Lecture ${i + 1}: ${l.name}, ${l.pages} pages, ${l.words} words. ${brief(l, fresh.length)}`).join("\n")}` }], 300 + fresh.length * 60, (a) => readWeights(a, fresh, exams))
     .catch(() => fresh.map((l) => ({ ...l, hours: roughHours(l), hard: 2 as const })));
   return all.map((l) => got[fresh.indexOf(l)] ?? l);
 }
@@ -152,11 +152,10 @@ const advise = (d: PlanInput, study: number, found: Found[], else_: string, exam
 
 // Two steps, so the page can say "working" at once: this one checks the limits and saves what was asked…
 export async function askForPlan(q: Query, me: string, d: PlanInput, today: string): Promise<{ id: string } | string> {
-  const going = await activePlans(q, me, today), [n] = await q<{ made: number; tried: number }>(`select count(*) filter (where problem is null)::int as made, count(*)::int as tried
-    from plans where user_id = $1 and created_at > now() - interval '30 days'`, [me]);
+  const going = await activePlans(q, me, today), { left, why } = await plansLeft(q, me);
   if (going.length >= MOST_PLANS) return `You have ${MOST_PLANS} plans going, which is the limit. Remove one first.`;
   if (d.exams && going.some((p) => p.exams)) return "Your exams already have a plan. Open it and say what to change.";
-  if (n.made >= NEW_A_MONTH || n.tried >= TRIES_A_MONTH) return `That's ${n.made >= NEW_A_MONTH ? `${NEW_A_MONTH} new plans` : `${TRIES_A_MONTH} tries`} in 30 days, which is the limit.`;
+  if (!left) return `That's ${why} in 30 days, which is the limit. You can still change the ones you have in their chat.`;
   await q("update plans set state = 'ended', problem = case when state = 'working' then 'took too long' else problem end where user_id = $1 and (state in ('draft', 'failed') or state = 'working' and created_at < now() - interval '6 minutes')", [me]);
   const [made] = await q<{ id: string }>("insert into plans (user_id, goal, level, weeks, days, minutes, exams, span) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing returning id::text", [me, d.goal, d.level, Math.ceil(d.span / 7), d.days, d.minutes, Boolean(d.exams), d.span]);
   return made ?? "A plan is already being written.";

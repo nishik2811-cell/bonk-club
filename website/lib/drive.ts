@@ -3,7 +3,7 @@
 import { MOST_FILE, MOST_LECTURES } from "./lectures.ts";
 export type DriveKeys = { client: string; key: string } | null;
 const SCOPE = "https://www.googleapis.com/auth/drive.file", API = "https://www.googleapis.com/drive/v3/files/";
-const PDF = "application/pdf", PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", SLIDES = "application/vnd.google-apps.presentation", DOC = "application/vnd.google-apps.document";
+const PDF = "application/pdf", PPT = "application/vnd.ms-powerpoint", PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation", SLIDES = "application/vnd.google-apps.presentation", DOC = "application/vnd.google-apps.document";
 const g = () => (globalThis as any).google, once = new Map<string, Promise<void>>();
 const script = (src: string) => {
   if (!once.has(src)) once.set(src, new Promise<void>((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = () => ok(); s.onerror = () => { once.delete(src); s.remove(); no(new Error("Google didn't load")); }; document.head.append(s); }));
@@ -16,10 +16,10 @@ let token: { value: string; until: number } | undefined;
 const allow = (client: string) => token && token.until > Date.now() ? Promise.resolve(token.value) : new Promise<string | null>((ok, no) => {
   g().accounts.oauth2.initTokenClient({ client_id: client, scope: SCOPE, include_granted_scopes: false, prompt: "select_account",
     callback: (r: any) => { if (!r.access_token) return ok(null); token = { value: r.access_token, until: Date.now() + (Number(r.expires_in) - 120) * 1000 }; ok(token.value); },
-    error_callback: (e: any) => (e?.type === "popup_closed" ? ok(null) : no(new Error(e?.type === "popup_failed_to_open" ? "Your browser stopped Google's window. Allow pop-ups for this site and try again." : "Google didn't answer. Try again."))) }).requestAccessToken();
+    error_callback: (e: any) => (e?.type === "popup_closed" ? ok(null) : no(new Error(e?.type === "popup_failed_to_open" ? "Your browser blocked Google's window. Click the blocked window sign at the end of the address bar and choose to always allow it, then open it again here." : "Google didn't answer. Try again."))) }).requestAccessToken();
 });
 const pick = ({ client, key }: NonNullable<DriveKeys>, access: string, only?: string[]) => new Promise<{ id: string; resourceKey?: string }[]>((ok) => {
-  const p = g().picker, view = (mine?: boolean) => { const v = new p.DocsView(p.ViewId.DOCS).setMimeTypes([PDF, PPTX, SLIDES, DOC].join(",")).setMode(p.DocsViewMode.LIST); return mine === undefined ? v : v.setOwnedByMe(mine).setLabel("Shared with me"); };
+  const p = g().picker, view = (mine?: boolean) => { const v = new p.DocsView(p.ViewId.DOCS).setMimeTypes([PDF, PPTX, PPT, SLIDES, DOC].join(",")).setMode(p.DocsViewMode.LIST); return mine === undefined ? v : v.setOwnedByMe(mine).setLabel("Shared with me"); };
   const build = new p.PickerBuilder().setAppId(client.split("-")[0]).setDeveloperKey(key).setOAuthToken(access).setOrigin(location.origin).setTitle(only ? (only.length > 1 ? "Click all of these, then Select" : "Click it, then Select") : "Pick your lectures") // the app's number is the start of its client id
     .enableFeature(p.Feature.MULTISELECT_ENABLED).setMaxItems(MOST_LECTURES)
     .setCallback((r: any) => { if (r.action === p.Action.PICKED) ok(r.docs ?? []); else if (r.action === p.Action.CANCEL) ok([]); });
@@ -38,14 +38,15 @@ export async function openFile(doc: { id: string; resourceKey?: string }, access
     if (Number(f.size) > MOST_FILE) return `${name} is too big.`;
     const r = await fetch(own ? `${at}/export?mimeType=${encodeURIComponent(PDF)}` : `${at}?alt=media&supportsAllDrives=true`, { headers });
     if (!r.ok) { console.error("Drive answered", r.status); return `Google wouldn't open ${name}. Download it and add it here instead.`; }
-    const end = f.mimeType === PPTX ? ".pptx" : ".pdf";
+    const end = f.mimeType === PPTX ? ".pptx" : f.mimeType === PPT ? ".ppt" : ".pdf";
     return new File([await r.blob()], name.toLowerCase().endsWith(end) ? name : name + end);
   } catch { return `${name} didn't arrive. Check your internet and try again.`; }
 }
-// Opens Google's window and brings back what was picked, one at a time. "only" shows just those files: Google still wants them clicked there.
-export async function fromDrive(keys: NonNullable<DriveKeys>, start: (count: number) => void, each: (file: File | string) => Promise<void>, only?: string[]) {
+// Opens Google's window and brings back what was picked, one at a time. Says how many that was. "only" shows just those files: Google still wants them clicked there.
+export async function fromDrive(keys: NonNullable<DriveKeys>, start: (count: number) => void, each: (file: File | string) => Promise<void>, only?: string[]): Promise<number> {
   await getReady();
-  const access = await allow(keys.client); if (!access) return;
+  const access = await allow(keys.client); if (!access) return 0;
   const docs = await pick(keys, access, only); start(docs.length);
   for (const d of docs) await each(await openFile(d, access));
+  return docs.length;
 }

@@ -172,7 +172,7 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 
 - You give it a goal and how long you have, in days, weeks or months. Where you're at now and the most time you have in a day are optional. Left empty, it says how long to study each day and why.
 - With 3 days or less, or a week of long days, each day is cut into sittings of about 45 minutes.
-- You can add your lectures as PDFs or PowerPoints. It works out how long and how hard each one is, and long and hard ones get more of the time. The files are read in the browser: only the name, the length and a few words from each page are sent. They can also come from Google Drive: you pick the files in Google's own window, and the site can only open those. "Pick from Classroom" lists what your teachers posted, by class, and Google's window then shows just the ones you ticked.
+- You can add your lectures as PDFs or PowerPoints. It works out how long and how hard each one is, and long and hard ones get more of the time. The files are read in the browser: only the name, the length and the words on their pages are sent (about 12,000 letters of each), and the plan follows them instead of what's on the web. They can also come from Google Drive: you pick the files in Google's own window, and the site can only open those. "Pick from Classroom" lists what your teachers posted, by class, and Google's window then shows just the ones you ticked.
 - You change the plan by chatting with it. It knows which day each topic is on, and your other goals, to-dos, exams and class hours. Nothing from Google Classroom goes to the AI, except lectures you pick yourself.
 - It searches the web for things like the syllabus, good resources and sensible pacing, then drafts a day-by-day plan with links to its sources.
 - You tap "Use this plan" once. After that it fills in your goals by itself: each day shows that day's topic and study time, and the timer is already set to that topic. **(the one-tap OK is my call)**
@@ -243,8 +243,8 @@ These are all my calls.
 ### What the AI costs
 
 - **NVIDIA:** free, but only for testing. Its trial terms rule out "production" use and making the service available to others, so a live site for your friends probably isn't covered. They also ban personal data in prompts, and let NVIDIA use what you send to improve its products.
-- **Search:** free at this size. 10 people each making 3 plans a month, with 8 searches per plan, is 240 of the 1,000 free searches.
-- **Limits:** 8 searches per plan and 3 new plans per person per month. **(my call)** Weekly updates don't search.
+- **Search:** free at this size. a plan takes 3 to 6 searches, so 10 people each making 10 plans a month is 300 to 600 of the 1,000 free searches.
+- **Limits:** 8 searches per plan and 10 new plans per person in 30 days (50 for whoever runs the site), and 40 chat messages (200). The planner page says how many plans are left. Weekly updates don't search.
 
 **Still to decide before friends use the planner:** which AI provider to run it on, since NVIDIA's free access is for testing. Nothing before step 9 depends on this.
 

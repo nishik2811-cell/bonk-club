@@ -44,11 +44,13 @@ test("a few missing days are filled, a bad answer is asked for once more, then i
   answer = () => days(9);
   const again = (await make(u)) as p.Plan; assert.deepEqual([again.state, again.count], ["draft", 7]);
 });
-test("three new plans in 30 days, and failed ones don't use them up", async () => {
+test("ten new plans in 30 days, failed ones don't use them up, and whoever runs the site gets more", async () => {
   const u = await person();
   answer = () => new Response("no", { status: 500 }); await make(u);
-  answer = () => days(7); for (let i = 0; i < 3; i++) assert.equal(typeof (await make(u)), "object");
-  assert.match(String(await make(u)), /3 new plans/);
+  answer = () => days(7); assert.equal(typeof (await make(u)), "object"); assert.deepEqual(await p.plansLeft(q, u), { most: 10, left: 9, why: "20 tries" });
+  await q("insert into plans (user_id, goal, level, weeks, days, minutes, state) select $1, 'x', '', 1, 127, 60, 'ended' from generate_series(1, 9)", [u]);
+  assert.match(String(await make(u)), /10 new plans/); assert.equal((await p.plansLeft(q, await person())).left, 10);
+  await q("update users set runs_group = true where id = $1", [u]); assert.equal((await p.plansLeft(q, u)).left, 40); assert.equal(typeof (await make(u)), "object"); await q("update users set runs_group = false where id = $1", [u]);
 });
 test("only one is written at a time, and one that never came back can be tried again", async () => {
   const u = await person(); await ai.askForPlan(q, u, want, D(0));

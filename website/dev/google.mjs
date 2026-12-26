@@ -1,6 +1,9 @@
 // A stand-in for Google's sign-in, Google Classroom, the web search and the AI, for trying the site without real accounts. Never used by the real site.
 import { createServer } from "node:http";
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"), notes = new Map();
+// Open localhost:4999/say?no=blocked (or off) to have Classroom refuse, and /say to let it work again.
+let no = "";
+const NO = { blocked: { message: "@ClassroomApiDisabled The user is not permitted to access the Classroom API.", status: "PERMISSION_DENIED" }, off: { message: "Google Classroom API has not been used in project 1 before or it is disabled.", status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } };
 createServer((req, res) => {
   const u = new URL(req.url, "http://localhost:4999");
   if (u.pathname === "/auth") {
@@ -13,6 +16,8 @@ createServer((req, res) => {
     const form = new URLSearchParams(body), at = (days) => { const d = new Date(Date.now() + days * 864e5); return { dueDate: { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }, dueTime: { hours: 18, minutes: 29 } }; };
     if (form.get("code")?.startsWith("class") || form.get("grant_type") === "refresh_token") return json({ access_token: "a", refresh_token: form.has("code") ? "r" : undefined, scope: "https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.student-submissions.me.readonly https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly https://www.googleapis.com/auth/classroom.announcements.readonly" });
     if (u.pathname === "/revoke") return json({});
+    if (u.pathname === "/say") { no = u.searchParams.get("no") ?? ""; return json({ no }); }
+    if (no && u.pathname.startsWith("/v1/courses")) return res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 403, ...NO[no] } }));
     if (u.pathname === "/v1/courses") return json({ courses: [{ id: "1", name: "Data Structures (15B11CI311)" }, { id: "2", name: "Physics Lab" }] });
     if (u.pathname.endsWith("/studentSubmissions")) return json({ studentSubmissions: [{ courseWorkId: "a", state: "CREATED" }, { courseWorkId: "b", state: "TURNED_IN" }] });
     const file = (id, title, link = "https://drive.google.com/file/d/" + id) => ({ driveFile: { driveFile: { id, title, alternateLink: link } } }), when = (days) => new Date(Date.now() - days * 864e5).toISOString();

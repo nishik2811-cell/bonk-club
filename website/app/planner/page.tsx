@@ -7,7 +7,7 @@ import { Accept, Chat, Choose, PlanForm, RemovePlan, TakeIn, Waiting, Ways, type
 import { aimsOf } from "@/lib/aims";
 import { addDays, dayFor, daysText, minutesText } from "@/lib/days";
 import { query } from "@/lib/db";
-import { activePlans, examDays, MOST_PLANS, MOST_TRIMS, newPlan, pace, topicsOf, ways, type Plan } from "@/lib/plan";
+import { activePlans, examDays, MOST_PLANS, MOST_TRIMS, newPlan, pace, plansLeft, topicsOf, ways, type Plan } from "@/lib/plan";
 import { aiReady, examsAhead } from "@/lib/planner";
 import { chatOf } from "@/lib/plan-chat";
 import { me } from "@/lib/session";
@@ -55,8 +55,8 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
         {back}
         <p>{days === 1 ? "1 study day" : `${days} study days`} of {minutesText(plan.daily)}{plan.count > days && ` in ${Math.round(plan.daily / plan.base)} sittings`}, starting today. That leaves room up to {minutesText(plan.minutes)} a day for catching up if you miss one.</p>
         {plan.note && <p className="quiet">{plan.note}</p>}
-        {plan.lectures.length > 0 && <><h2 className="tag soft">Your lectures</h2><ul className="chosen">{plan.lectures.map((l) => <li key={l.name}><span>{l.name}</span><small>{l.pages} {l.pages === 1 ? "page" : "pages"}{l.hours && `, ${l.hard === 3 ? "hard" : l.hard === 1 ? "easy" : "medium"}, about ${minutesText(Math.round(l.hours * 60))}`}</small></li>)}</ul></>}
-        {aiReady() && <Chat plan={plan.id} first="Does this look right? Tell me what to change: longer or shorter, other days, less time, or something you already know. Add a lecture with +." said={said} busy={plan.trimming} hint="Make it 6 weeks" />}
+        {plan.lectures.length > 0 && <><h2 className="tag soft">Your lectures</h2><ul className="chosen">{plan.lectures.map((l) => <li key={l.name}><span>{l.name}</span><small>{l.pages} {l.pages === 1 ? "page" : "pages"}{l.hours && `, ${l.hard === 3 ? "hard" : l.hard === 1 ? "easy" : "medium"}, about ${minutesText(Math.round(l.hours * 60))}`}{!l.text && ". Only pictures, so what's in it couldn't be read"}</small></li>)}</ul></>}
+        {aiReady() && <Chat plan={plan.id} first={`Does this look right? Tell me what to change: longer or shorter, other days, less time, or something you already know. ${plan.lectures.length ? "Add another lecture with +." : "There are no lectures in this plan. Add yours with + and I'll write it again from them."}`} said={said} busy={plan.trimming} hint="Make it 6 weeks" />}
         <Accept wait={plan.trimming} />
         <h2 className="tag soft">Day by day</h2>
         <Topics plan={plan} topics={topics} today={today} />
@@ -71,8 +71,10 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
   const start: Start | undefined = (failed?.exams ? undefined : failed) ?? (aim && { goal: aim.title, span: Math.min(364, Math.max(1, Math.round((Date.parse(aim.ends_on) - Date.parse(today)) / 864e5))) });
   const waiting = fresh && !failed ? fresh : undefined, all = [...(waiting ? [waiting] : []), ...going], examPlan = going.find((p) => p.exams);
   const about = (p: Plan) => p.state === "working" ? "Being written now" : p.state === "draft" ? "Ready. Look through it, change it, then start it" : !pace(p, today).fits ? "What's left doesn't fit any more: choose what to do" : `${minutesText(pace(p, today).target)} a day until ${shortDay(p.ends_on!)} · ${Math.round(Math.min(1, p.now / (p.count * p.base)) * 100)}% done`;
+  const { most, left } = await plansLeft(query, person.id);
   const make = (
     <>
+      <p className="quiet">You can make {most} new plans in 30 days, and you have {left} left. Changing a plan in its chat doesn&apos;t use one up.</p>
       {failed?.problem && <p className="problem">{failed.problem}</p>}
       <Ways first={start || examPlan ? "other" : "exams"}
         exams={examPlan ? <p>Your exams already have a plan. <Link href={`/planner?plan=${examPlan.id}`}>Open it</Link> and say what to change.</p> : <><p>Say when your exams are and how you find each one. The harder ones get more days, the last day before an exam is for that subject, and the plan moves along if a date changes.</p><ExamPlanForm exams={exams} start={failed?.exams ? failed : undefined} /></>}
@@ -88,6 +90,7 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
         {!aiReady() ? <p>The planner isn&apos;t switched on yet. Whoever runs this site needs to add its two keys. Everything else works without it.</p>
           : waiting ? <p className="quiet">You can make another once you&apos;ve started or removed the new one.</p>
           : going.length >= MOST_PLANS ? <p className="quiet">That&apos;s {MOST_PLANS} plans, which is the limit. Remove one to make another.</p>
+          : !left ? <p className="quiet">You&apos;ve used your {most} new plans for these 30 days. You can still change the ones you have in their chat.</p>
           : all.length ? <details className="add" open={Boolean(failed || aim)}><summary>Make another plan</summary>{make}</details> : make}
         <p className="quiet"><Link href="/timetable">Your class timetable</Link>, filled in from a photo.</p>
       </section>

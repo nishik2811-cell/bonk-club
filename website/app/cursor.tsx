@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 // The words come from the nearest data-cursor. A new one shows at once as noise in the shape of the words,
 // flickers, and then its letters lock in here and there until it reads. It fades soon after, until you're over something else. Typing fields keep the text cursor.
 const NOISE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#%&*/";
-const FLICKER = 45, HOLD = 90, SETTLE = 120, STAY = 1100; // ms: between noise frames, all noise, letters locking in, then how long it reads
+const FLICKER = 45, HOLD = 180, SETTLE = 340, STAY = 800; // ms: between noise frames, all noise, letters locking in, then how long it reads
 const noise = () => NOISE[Math.floor(Math.random() * NOISE.length)];
 
 export function Cursor() {
@@ -14,7 +14,7 @@ export function Cursor() {
     const fits = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     const box = whole.current!, tag = label.current!, root = document.documentElement;
     let mouse = { x: 0, y: 0 }, at = { x: 0, y: 0 }, seen = false, frame = 0, before = 0;
-    let words = "", shown: string[] = [], locks: number[] = [], flickered = 0, over = 0;
+    let under: Element | undefined, words = "", shown: string[] = [], locks: number[] = [], flickered = 0, over = 0;
 
     const look = (target: Element, now: number) => {
       const typing = Boolean(target.closest("textarea, input:not([type=radio]):not([type=checkbox])"));
@@ -37,6 +37,8 @@ export function Cursor() {
     const loop = (now: number) => {
       const near = 1 - Math.exp(-26 * Math.min(0.05, (now - before) / 1000)); // eases to the mouse the same at any screen speed
       before = now;
+      const top = [...document.querySelectorAll("dialog:modal")].at(-1); // a pop-up covers everything opened before it, so the cursor is put on top again
+      if (top !== under || !box.matches(":popover-open")) { under = top; if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
       at.x += (mouse.x - at.x) * near; at.y += (mouse.y - at.y) * near;
       const target = document.elementFromPoint(mouse.x, mouse.y); // checked every frame: things change under a still mouse too
       if (target) look(target, now);
@@ -58,5 +60,5 @@ export function Cursor() {
     fits.addEventListener("change", start);
     return () => { stop(); fits.removeEventListener("change", start); };
   }, []);
-  return <div ref={whole} className="cursor" aria-hidden="true"><i /><span ref={label} /></div>;
+  return <div ref={whole} className="cursor" popover="manual" aria-hidden="true"><i /><span ref={label} /></div>;
 }

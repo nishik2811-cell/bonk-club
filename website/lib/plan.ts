@@ -18,7 +18,15 @@ export type Plan = {
   count: number; before: number; now: number; // topics; minutes studied for it up to yesterday, and up to now
 };
 export type PlanInput = { goal: string; level: string; span: number; days: number; minutes: number; exams?: boolean; lectures?: Lecture[] };
-export const MOST_SPAN = 366, EXAM_WEEKS = 12, MOST_TRIMS = 5, MOST_PLANS = 5, NEW_A_MONTH = 3, TRIES_A_MONTH = 10;
+export const MOST_SPAN = 366, EXAM_WEEKS = 12, MOST_TRIMS = 5, MOST_PLANS = 5;
+// What one person can use of the site's shared AI and search keys in 30 days. Whoever runs the site gets more.
+const LIMITS = { plans: 10, tries: 20, talk: 40 }, OWNER_LIMITS = { plans: 50, tries: 100, talk: 200 };
+export const limitsOf = async (q: Query, me: string) => ((await q("select 1 from users where id = $1 and runs_group", [me])).length ? OWNER_LIMITS : LIMITS);
+// Plans that failed only count as tries.
+export async function plansLeft(q: Query, me: string) {
+  const [most, [n]] = await Promise.all([limitsOf(q, me), q<{ made: number; tried: number }>("select count(*) filter (where problem is null)::int as made, count(*)::int as tried from plans where user_id = $1 and created_at > now() - interval '30 days'", [me])]);
+  return { most: most.plans, left: Math.max(0, Math.min(most.plans - n.made, most.tries - n.tried)), why: n.made >= most.plans ? `${most.plans} new plans` : `${most.tries} tries` };
+}
 const SLACK = 5; // minutes that don't matter
 
 export const plain = (s: string, most: number) => s.normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, most).trim();

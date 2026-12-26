@@ -1,12 +1,13 @@
 // Google Classroom: what's due and not handed in yet. It asks Google for read-only access to someone's classes and their
 // own work, and what teachers posted if they allow it. It keeps only the work that's still open.
+import type { Trouble } from "./named.ts";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import type { Query } from "./db.ts";
 import { place } from "./google.ts";
 import { siteUrl } from "./site.ts";
 
 export type Homework = { id: string; course: string; title: string; link: string | null; due: number };
-export type LinkState = { checked: number | null; expired: boolean };
+export type LinkState = { checked: number | null; expired: boolean; problem: Trouble | null };
 const SCOPES = ["https://www.googleapis.com/auth/classroom.courses.readonly", "https://www.googleapis.com/auth/classroom.coursework.me.readonly"];
 // What teachers post, for picking lectures. Everything else works without these two.
 const POSTED = { courseWorkMaterials: ["courseWorkMaterial", "https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly"], announcements: ["announcements", "https://www.googleapis.com/auth/classroom.announcements.readonly"] } as const;
@@ -33,6 +34,13 @@ export function unseal(sealed: string) {
 export const classroomUrl = (state: string) => `${place("https://accounts.google.com/o/oauth2/v2/auth", process.env.TEST_GOOGLE_AUTH_URL)}?` +
   new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(), response_type: "code", scope: [...SCOPES, ...Object.values(POSTED).map(([, s]) => s)].join(" "), state, access_type: "offline", prompt: "consent select_account" });
 class Expired extends Error {}
+class Refused extends Error { why: Trouble; constructor(message: string, why: Trouble) { super(message); this.why = why; } }
+// Google says why in one of two places: a reason of its own, or a word with an @ in front of the message.
+async function refused(r: Response) {
+  const e = (await r.json().catch(() => null))?.error, said = String(e?.message ?? ""), reason = String(e?.details?.find((d: any) => d?.reason)?.reason ?? /^@(\w+)/.exec(said)?.[1] ?? e?.status ?? "no reason");
+  return new Refused(`Classroom answered ${r.status}: ${words(reason, 60)}`, reason === "SERVICE_DISABLED" || /has not been used in project/.test(said) ? "off" : /^Classroom(Api)?Disabled$/.test(reason) ? "blocked" : "failed");
+}
+const whyOf = (e: unknown): Trouble => (e instanceof Refused ? e.why : "failed");
 async function token(ask: Record<string, string>) {
   const r = await fetch(place("https://oauth2.googleapis.com/token", process.env.TEST_GOOGLE_TOKEN_URL), { method: "POST", signal: AbortSignal.timeout(10e3), body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, ...ask }) });
   const j = await r.json().catch(() => ({}));
@@ -44,7 +52,7 @@ async function pages(path: string, ask: Record<string, string>, list: string, ac
   let next = "";
   for (let i = 0; i < MOST_PAGES; i++) {
     const r = await fetch(`${place("https://classroom.googleapis.com", process.env.TEST_CLASSROOM_URL)}/v1/${path}?${new URLSearchParams({ ...ask, pageSize: "100", ...(next && { pageToken: next }) })}`, { headers: { authorization: `Bearer ${access}` }, signal: AbortSignal.timeout(15e3) });
-    if (!r.ok) throw new Error(`Classroom answered ${r.status}`);
+    if (!r.ok) throw await refused(r);
     const j = await r.json();
     all.push(...(j[list] ?? []));
     if (!(next = j.nextPageToken ?? "")) break;
@@ -82,9 +90,10 @@ export async function sync(q: Query, me: string, now = Date.now()) {
     await q("delete from homework where user_id = $1 and course_id <> all($2::text[]) and (course_id, id) not in (select r.course_id, r.id from json_to_recordset($3::text::json) as r(course_id text, id text))", [me, failed, JSON.stringify(rows)]);
     await q(`insert into homework (user_id, course_id, id, course, title, link, due_at) select c.user_id, r.* from classroom c, json_to_recordset($2::text::json) as r(course_id text, id text, course text, title text, link text, due_at timestamptz) where c.user_id = $1
       on conflict (user_id, course_id, id) do update set course = excluded.course, title = excluded.title, link = excluded.link, due_at = excluded.due_at`, [me, JSON.stringify(rows)]);
+    await q("update classroom set problem = null where user_id = $1 and problem is not null", [me]);
   } catch (e) {
     if (e instanceof Expired) await q("update classroom set expired = true where user_id = $1", [me]);
-    else console.error("[classroom]", (e as Error).message);
+    else { console.error("[classroom]", (e as Error).message); await q("update classroom set problem = $2 where user_id = $1", [me, whyOf(e)]); }
   }
 }
 
@@ -92,7 +101,7 @@ export async function sync(q: Query, me: string, now = Date.now()) {
 export type PostedFile = { id: string; title: string; post: string; at: number };
 export type PostedClass = { id: string; name: string; files: PostedFile[]; other: number; failed: boolean };
 const KINDS = /\.(\w{2,5})$/, READABLE = /^https:\/\/docs\.google\.com\/(a\/[^/]+\/)?(presentation|document)\//;
-export async function posted(q: Query, me: string): Promise<PostedClass[] | "connect" | "again" | "failed"> {
+export async function posted(q: Query, me: string): Promise<PostedClass[] | "connect" | "again" | Trouble> {
   const [row] = await q<{ token: string; expired: boolean }>("select token, expired from classroom where user_id = $1", [me]);
   if (!row) return "connect";
   if (row.expired) return "again";
@@ -106,7 +115,7 @@ export async function posted(q: Query, me: string): Promise<PostedClass[] | "con
       for (const p of got.flatMap((g) => (g.status === "fulfilled" ? g.value : []))) for (const m of p.materials ?? []) {
         const f = m.driveFile?.driveFile, title = words(f?.title, 160), end = KINDS.exec(title)?.[1].toLowerCase(), at = Date.parse(p.creationTime ?? p.updateTime) || 0;
         if (!f?.id || !title) continue;
-        if (!READABLE.test(f.alternateLink) && end && !["pdf", "pptx"].includes(end)) other.add(f.id); // pictures, videos, old PowerPoints
+        if (!READABLE.test(f.alternateLink) && end && !["pdf", "ppt", "pptx"].includes(end)) other.add(f.id); // pictures, videos and so on
         else if (!(files.get(f.id)?.at! >= at)) files.set(f.id, { id: String(f.id), title, post: words(p.title ?? p.text, 90), at });
       }
       return { id: String(c.id), name: words(c.name, 80), files: [...files.values()].sort((a, b) => b.at - a.at), other: other.size, failed: got.some((g) => g.status === "rejected") };
@@ -114,7 +123,7 @@ export async function posted(q: Query, me: string): Promise<PostedClass[] | "con
     return classes.sort((a, b) => (b.files[0]?.at ?? 0) - (a.files[0]?.at ?? 0));
   } catch (e) {
     if (e instanceof Expired) { await q("update classroom set expired = true where user_id = $1", [me]); return "again"; }
-    console.error("[classroom]", (e as Error).message); return "failed";
+    console.error("[classroom]", (e as Error).message); return whyOf(e);
   }
 }
 
@@ -127,7 +136,7 @@ export async function connect(q: Query, me: string, code: string): Promise<"conn
     console.error("[classroom] not connected. Missing:", missing.join(" ") || "the key to keep checking", "| given:", t.scope);
     return "unticked";
   }
-  await q("with old as (delete from homework where user_id = $1) insert into classroom (user_id, token) values ($1, $2) on conflict (user_id) do update set token = excluded.token, expired = false, checked_at = null", [me, seal(t.refresh_token)]);
+  await q("with old as (delete from homework where user_id = $1) insert into classroom (user_id, token) values ($1, $2) on conflict (user_id) do update set token = excluded.token, expired = false, checked_at = null, problem = null", [me, seal(t.refresh_token)]);
   await sync(q, me);
   return "connected";
 }
@@ -139,7 +148,7 @@ export async function disconnect(q: Query, me: string) {
     if (!r.ok) console.error(`[classroom] taking the permission back: Google answered ${r.status}`);
   } catch (e) { console.error("[classroom]", (e as Error).message); }
 }
-export const linkOf = async (q: Query, me: string): Promise<LinkState | undefined> => (await q<LinkState>("select (extract(epoch from checked_at) * 1000)::float8 as checked, expired from classroom where user_id = $1", [me]))[0];
+export const linkOf = async (q: Query, me: string): Promise<LinkState | undefined> => (await q<LinkState>("select (extract(epoch from checked_at) * 1000)::float8 as checked, expired, problem from classroom where user_id = $1", [me]))[0];
 export const isStale = async (q: Query, me: string) => (await q(`select 1 from classroom where user_id = $1 and not expired and (checked_at is null or checked_at < now() - interval '${CHECK_EVERY}')`, [me])).length > 0;
 export const homeworkOf = (q: Query, me: string) => q<Homework>("select course_id || '/' || id as id, course, title, link, (extract(epoch from due_at) * 1000)::float8 as due from homework where user_id = $1 and not hidden order by due_at, title", [me]);
 export const hideWork = (q: Query, me: string, id: string) => q("update homework set hidden = true where user_id = $1 and course_id || '/' || id = $2", [me, id]);
