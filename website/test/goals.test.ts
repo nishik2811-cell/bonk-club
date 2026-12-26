@@ -22,7 +22,7 @@ test("days end at 4am local time", () => {
   assert.equal(dayFor("America/New_York", new Date("2026-03-08T08:00:00Z")), "2026-03-08");
   assert.equal(addDays("2026-02-28", 1), "2026-03-01");
   assert.equal(weekday(FRI), 4);
-  assert.deepEqual([daysText(127), daysText(31), daysText(0b10101), minutesText(120), minutesText(95), minutesText(45)], ["Every day", "Weekdays", "Mon, Wed, Fri", "2h", "1h 35m", "45m"]);
+  assert.deepEqual([daysText(127), daysText(31), daysText(0b10101), minutesText(120), minutesText(95), minutesText(45)], ["Every day", "Weekdays", "Mon, Wed, Fri", "2h", "1h\u00a035\u00a0min", "45\u00a0min"]);
 });
 
 test("a new goal starts today, only on its days", async () => {

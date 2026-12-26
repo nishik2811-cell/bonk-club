@@ -24,5 +24,6 @@ export function daysText(mask: number) {
 }
 export function minutesText(m: number) {
   const h = Math.floor(m / 60), r = m % 60;
-  return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`;
+  const min = `${r}\u00a0min`; // all of it stays on one line
+  return h ? (r ? `${h}h\u00a0${min}` : `${h}h`) : min;
 }

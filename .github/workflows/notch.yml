@@ -21,8 +21,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: notch/package-lock.json }
       - run: npm ci
-      - name: Open, press and leave it with the real mouse
+      - name: See and control a song in a real browser
         if: runner.os != 'Linux'
+        run: node test-music.js
+      - name: Hear a sound and move the right part of the wave
+        if: runner.os != 'Linux' && !cancelled() # on Linux it needs a pretend speaker
+        run: npx electron test-sound.js
+      - name: Hide it, show it, and leave it alone
+        if: runner.os != 'Linux' && !cancelled()
+        run: npx electron test-menu.js
+      - name: Open, press and leave it with the real mouse
+        if: runner.os != 'Linux' && !cancelled()
         env: { ONLY: mouse }
         run: mkdir -p shots && npx electron . --shots=shots
       - name: Try every season, pose, edge and hit
@@ -37,8 +46,45 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $p = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size); $p.Save("$pwd\shots\screen.png")'
           else screencapture -x shots/screen.png; fi
           wait; cat shots/app.log; ! grep -E "PAGE ERROR|Uncaught|Error:" shots/app.log
+      - name: Try the all-Linux file and the notch on Fedora and Arch
+        if: runner.os == 'Linux'
+        run: |
+          node node_modules/electron/install.js && test -x node_modules/electron/dist/electron # for the self-test
+          for os in fedora archlinux; do docker run --rm --privileged --shm-size=1g -v "$PWD:/notch" $os:latest bash /notch/other-linux.sh > $os.log 2>&1 & done
+          for job in $(jobs -p); do wait $job || bad=1; done
+          for os in fedora archlinux; do echo "== $os"; tail -60 $os.log; done; [ -z "$bad" ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ runner.os }}-shots", path: notch/shots, if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with: { name: "${{ runner.os }}", path: "notch/dist/Bonk-Club.*", if-no-files-found: error, retention-days: 14 }
+  # A computer of its own, with pretend speakers, so nothing it installs comes near the installers above.
+  hearing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: notch, shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: notch/package-lock.json }
+      - run: npm ci
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # adds the pretend speakers
+      - name: Really hear a sound and move the right part of the wave
+        if: runner.os == 'Windows'
+        run: npx electron test-sound.js --need-sound
+      # A Mac asks before an app may hear the computer. Nobody is here to press Allow, so it's allowed beforehand.
+      - name: Really hear a sound on a Mac that allows it
+        if: runner.os == 'macOS'
+        run: |
+          sw_vers; node node_modules/electron/install.js; E="$PWD/node_modules/electron/dist/Electron.app"
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) values ('kTCCServiceAudioCapture', '$E/Contents/MacOS/Electron', 1, 2, 3, 1, 'UNUSED', 0)"
+          done
+          open -n -W --stdout out.txt --stderr err.txt "$E" --args "$PWD/test-sound.js" --need-sound || true
+          cat out.txt; grep -vi "devtools" err.txt | head -30 || true
+          grep -q "sound passed" out.txt || { log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC" AND (eventMessage CONTAINS[c] "electron" OR eventMessage CONTAINS "AudioCapture")' | cut -c1-300 | tail -40; exit 1; }

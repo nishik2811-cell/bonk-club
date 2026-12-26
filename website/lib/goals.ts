@@ -81,7 +81,7 @@ export async function keepGoal(q: Query, userId: string, today: string, id: stri
 export async function dayItems(q: Query, userId: string, day: string, viewer = userId): Promise<Item[]> {
   const rows = await q<Omit<Item, "done"> & { ticked: boolean }>(
     `select g.id::text, g.title, g.target_minutes, exists (select 1 from checkins c where c.goal_id = g.id and c.day = $2::date) as ticked,
-       coalesce((select sum(seconds) / 60 from studied s where s.goal_id = g.id and s.day = $2::date), 0)::int as minutes,
+       coalesce((select sum(seconds) / 60 from timed s where s.goal_id = g.id and s.day = $2::date), 0)::int as minutes,
        coalesce((select sum(added_minutes) from sessions s where s.goal_id = g.id and s.day = $2::date and s.added_minutes is not null), 0)::int as by_hand
      from goals g where g.user_id = $1 and ${LIVE} and g.days & $3::int > 0 and ${may("g.user_id", "g.sees", "$4::bigint")} order by g.target_minutes is null, coalesce(g.line, g.id)`,
     [userId, day, 1 << weekday(day), viewer]);

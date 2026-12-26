@@ -27,20 +27,24 @@ module.exports = async (address, show, struck) => {
   }
   const post = (where, body, headers = {}) => fetch(site + where, { method: "POST", redirect: "error", signal: AbortSignal.timeout(8000), headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
+  const study = () => { shell.openExternal(site + "/study"); eager = Date.now() + 2 * 60e3; };
   // ---- the timer: ask what it says now, or press one of its buttons
   async function ask(word = "look") {
     clearTimeout(again);
     if (!key) return show({ linked: false, waiting: Boolean(door) });
-    const mine = ++turn, used = key;
+    const mine = ++turn, used = key, [what, goal] = word.split(":"); // "start:12" starts that goal
     try {
-      const r = await post("/api/notch", { do: word }, { authorization: `Bearer ${used}` });
+      const r = await post("/api/notch", { do: what, goal }, { authorization: `Bearer ${used}` });
       const d = r.ok && (await r.json());
       if (Array.isArray(d.hits) && d.hits.length) struck(d.hits.slice(0, 3).map((h) => ({ kind: ["bonk", "scratch", "slipper"].find((k) => k === h.kind) ?? "bonk", name: String(h.name).slice(0, 40) }))); // told only once, so never dropped
       if (mine !== turn) return; // a later press has already asked
       if (r.status === 401) { await keep(null); return show({ linked: false }); } // disconnected on the site
       if (!r.ok) throw new Error("site: " + r.status);
-      last = { linked: true, timer: d.timer, focus: d.focus, ahead: d.now - Date.now() };
-      show(last);
+      last = { linked: true, timer: d.timer, focus: d.focus, before: d.before, ahead: d.now - Date.now() };
+      const goals = what === "goals" && !d.timer ? d.goals ?? [] : null;
+      if (goals?.length === 1 && !d.before) return ask("start:" + goals[0].id); // nothing to choose between
+      show(goals?.length ? { ...last, goals } : last);
+      if (!d.timer && (what === "start" || goals?.length === 0)) study(); // no study goal yet: name one there
     } catch {
       if (mine !== turn) return;
       show({ linked: true, timer: null, focus: 25, ahead: 0, ...last, away: true }); // the countdown keeps going
@@ -73,7 +77,7 @@ module.exports = async (address, show, struck) => {
   ask();
   return (word) => {
     if (word === "connect") { if (!key) connect(); }
-    else if (word === "start") { shell.openExternal(site + "/study"); eager = Date.now() + 2 * 60e3; ask(); } // picking what to study is easier there
-    else if (/^(pause|resume|end|next|stop)$/.test(word)) ask(word);
+    else if (word === "study") { study(); ask(); }
+    else if (/^(goals|start(:\d{1,18})?|pause|resume|end|next|stop)$/.test(word)) ask(word);
   };
 };

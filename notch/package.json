@@ -8,17 +8,20 @@
   },
   "scripts": {
     "start": "electron . --ozone-platform=x11",
-    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && dbus-run-session -- python3 test_music.py",
+    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && SHELL_MORE=--unsafe-mode SIZE=1920x1080 ./desk.sh python3 test-clicks.py && ./desk.sh electron test-menu.js --ozone-platform=x11 --password-store=basic && ./desk.sh node test-music.js && dbus-run-session -- python3 test_music.py",
     "build": "electron-builder --publish never"
   },
   "productName": "Bonk Club",
-  "version": "1.1.0",
+  "version": "1.4.0",
   "description": "Your study timer and a cat, in the top bar.",
   "author": "Bonk Club",
   "homepage": "https://bonk-club.vercel.app",
   "build": {
     "appId": "club.bonk.notch",
     "asar": false,
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
     "npmRebuild": false,
     "files": [
       "main.js",
@@ -27,7 +30,11 @@
       "preload.js",
       "cat.js",
       "notch.html",
+      "music.js",
+      "sound.js",
       "music.py",
+      "music.ps1",
+      "music-mac.js",
       "over-bar.py",
       "full-screen.py",
       "tray.png",
@@ -35,7 +42,8 @@
     ],
     "linux": {
       "target": [
-        "deb"
+        "deb",
+        "AppImage"
       ],
       "icon": "icon.png",
       "category": "Utility",
@@ -59,6 +67,9 @@
         "libx11-6",
         "python3",
         "python3-gi"
+      ],
+      "recommends": [
+        "pulseaudio-utils"
       ]
     },
     "electronLanguages": [
@@ -79,7 +90,8 @@
       "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
-        "LSUIElement": true
+        "LSUIElement": true,
+        "NSAudioCaptureUsageDescription": "So the wave in the notch can move with your music. The sound is never kept or sent anywhere."
       }
     },
     "win": {

@@ -45,14 +45,15 @@ export function readPlan(answer: string, count: number, found: Source[]): { note
   while (days.length < count) days.push({ topic: "Catch up and revise", task: "Go back over whatever felt hardest so far.", sources: [] });
   return { note: plain(typeof j.note === "string" ? j.note : "", 400), days };
 }
-async function write(ask: string, count: number, found: Source[]) {
+// Asks the AI, and once more if the answer can't be used. "read" turns the answer into something checked, or throws.
+export async function think<T>(messages: object[], max_tokens: number, read: (answer: string) => T): Promise<T> {
   const url = `${process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1"}/chat/completions`;
   for (let tries = 1; ; tries++) try {
-    const r = await post(url, process.env.NVIDIA_API_KEY!, { model: process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b", messages: [{ role: "system", content: RULES }, { role: "user", content: ask }],
-      temperature: 0.3, max_tokens: 1000 + count * 130, chat_template_kwargs: { enable_thinking: false } }, 130e3);
-    return readPlan(String(r?.choices?.[0]?.message?.content ?? ""), count, found);
+    const r = await post(url, process.env.NVIDIA_API_KEY!, { model: process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b", messages, temperature: 0.3, max_tokens, chat_template_kwargs: { enable_thinking: false } }, 130e3);
+    return read(String(r?.choices?.[0]?.message?.content ?? ""));
   } catch (e) { if (tries === 2) throw e; }
 }
+const write = (ask: string, count: number, found: Source[]) => think([{ role: "system", content: RULES }, { role: "user", content: ask }], 1000 + count * 130, (a) => readPlan(a, count, found));
 const listed = (found: Found[]) => found.map((f, i) => `[${i + 1}] ${f.title}\n${f.text}`).join("\n\n");
 
 // Two steps, so the page can say "working" at once: this one checks the limits and saves what was asked…

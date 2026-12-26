@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Hero } from "../hero";
-import { LengthsForm, StartForm } from "./study-forms";
+import { FirstForm, LengthsForm, StartForm } from "./study-forms";
 import { dayFor, minutesText } from "@/lib/days";
 import { query } from "@/lib/db";
 import { dayItems, myGoals } from "@/lib/goals";
@@ -21,10 +21,10 @@ export default async function Study() {
     <>
       <Hero on="study">
         <p className="tag">Studied today</p>
-        <h1>{minutesText(target ? minutes : rounds.reduce((n, r) => n + r.minutes, 0))}{target > 0 && <small> of {minutesText(target)}</small>}</h1>
+        <h1>{minutesText(target ? minutes : rounds.reduce((n, r) => n + (r.study ? r.minutes : 0), 0))}{target > 0 && <small> of {minutesText(target)}</small>}</h1>
       </Hero>
       <section className="page">
-        {!timed.length ? <p>The timer needs something to count towards. <Link href="/goals">Add a goal with a study time</Link>, like 2 hours a day.</p>
+        {!timed.length && !timer ? <FirstForm minutes={lengths.focus} />
           : timer ? <p>{{ studying: `Round ${timer.round} is going. It stops by itself after ${lengths.focus} ${lengths.focus === 1 ? "minute" : "minutes"}, even if you close this page.`, paused: "Paused. Paused time doesn't count.", break: "Take your break. The next round waits until you start it.", ready: "Break's over. Start the next round when you're ready." }[timer.state]}</p>
           : <StartForm goals={timed.map((g) => ({ id: g.id, title: g.title }))} minutes={lengths.focus} topic={topic} subjects={[...new Set(rounds.map((r) => r.subject).filter(Boolean))]} />}
         {rounds.length > 0 && <><h2 className="tag soft">Today's rounds</h2><ul className="rounds">{rounds.map((r) => <li key={r.id}><span>{r.subject || r.title}</span><small>{r.at}</small><b>{minutesText(r.minutes)}</b></li>)}</ul></>}

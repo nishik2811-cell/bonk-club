@@ -5,30 +5,17 @@ import { More } from "../more";
 import { Daily } from "./charts";
 import { Compare } from "./compare";
 import { WeekTable } from "./table";
+import { Years } from "../year";
 import { addDays, dayFor, minutesText, weekday } from "@/lib/days";
 import { query } from "@/lib/db";
 import { friendIds, type Hit } from "@/lib/friends";
 import { progress } from "@/lib/progress";
 import { me } from "@/lib/session";
-import { GRID_WEEKS, RANGES, stats, subjects } from "@/lib/stats";
+import { RANGES, stats, subjects, year } from "@/lib/stats";
 
 const HITS: Record<Hit, [string, string]> = { bonk: ["bonk", "bonks"], scratch: ["scratch", "scratches"], slipper: ["slipper", "slippers"] };
 const date = (day: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { ...o, timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"));
 const short = (day: string) => date(day, { day: "numeric", month: "short" });
-
-// Twelve weeks of days. The fuller the day, the stronger the colour.
-function Weeks({ name, color, days, grid, today }: { name: string; color: string; days: string[]; grid: (number | null)[]; today: string }) {
-  const past = grid.filter((g, i) => g !== null && days[i] <= today) as number[], full = past.filter((g) => g === 1).length;
-  return (
-    <div>
-      <h3>{name}: {full} of {past.length} days finished</h3>
-      <svg viewBox={`0 0 ${GRID_WEEKS * 20 + 12} 152`} role="img" aria-label={`${name}, last ${GRID_WEEKS} weeks: ${full} of ${past.length} days finished`}>
-        {["M", "", "W", "", "F", "", "S"].map((d, i) => <text key={i} x="0" y={i * 20 + 13}>{d}</text>)}
-        {days.map((d, i) => d <= today && <rect key={d} x={12 + Math.floor(i / 7) * 20 + 1} y={(i % 7) * 20 + 1} width="17" height="17" rx="4" fill={grid[i] ? color : "transparent"} fillOpacity={grid[i] === 1 ? 1 : 0.38} stroke={grid[i] ? "none" : "var(--line)"} strokeDasharray={grid[i] === null ? "2 2" : undefined}><title>{`${short(d)}: ${grid[i] === null ? "nothing set" : grid[i] === 1 ? "all done" : grid[i] ? "partly done" : "nothing done"}`}</title></rect>)}
-      </svg>
-    </div>
-  );
-}
 
 export default async function Week({ searchParams }: { searchParams: Promise<{ days?: string; with?: string }> }) {
   const person = await me();
@@ -36,7 +23,8 @@ export default async function Week({ searchParams }: { searchParams: Promise<{ d
   const asked = await searchParams, range = RANGES.find((r) => String(r) === asked.days) ?? 7;
   const id = person.id, ids = [id, ...(await friendIds(query, id))], zone = person.time_zone;
   const today = dayFor(zone), now = weekday(today), monday = addDays(today, -now);
-  const [everyone, s, topics] = await Promise.all([progress(query, id, ids, zone), stats(query, id, ids, zone, range), subjects(query, id, zone, range)]);
+  const other = ids.length === 2 ? ids[1] : ids.slice(1).find((x) => x === asked.with); // only ever someone from the friends list
+  const [everyone, s, topics, years] = await Promise.all([progress(query, id, ids, zone), stats(query, id, ids, zone, range), subjects(query, id, zone, range), year(query, id, other ? [id, other] : [id], zone)]);
   everyone.sort((a, b) => Number(b.id === id) - Number(a.id === id) || b.minutes - a.minutes || a.name.localeCompare(b.name));
   const mine = s.scores.find((x) => x.id === id)!, friends = s.scores.filter((x) => x.id !== id).sort((a, b) => a.name.localeCompare(b.name));
   const friend = friends.find((f) => f.id === asked.with) ?? (friends.length === 1 ? friends[0] : undefined); // only ever someone from the friends list
@@ -77,9 +65,7 @@ export default async function Week({ searchParams }: { searchParams: Promise<{ d
         <h2 className="tag soft">{them ? "Day by day" : "Your study time, day by day"}</h2>
         <Daily days={s.days.map((d) => ({ long: date(d, { weekday: "short", day: "numeric", month: "short" }), short: range === 7 ? date(d, { weekday: "short" }) : short(d) }))} you={{ name: "You", values: mine.daily }} them={them} />
 
-        <h2 className="tag soft">Last {GRID_WEEKS} weeks</h2>
-        <div className="weeks"><Weeks name="You" color="var(--you)" days={s.gridDays} grid={mine.grid} today={today} />{friend && <Weeks name={friend.name} color="var(--them)" days={s.gridDays} grid={friend.grid} today={today} />}</div>
-        <p className="quiet">Solid: all done. Pale: partly done. Empty: nothing done. Dotted: nothing set.</p>
+        <Years me={id} people={friend ? [{ id, name: "You" }, friend] : [{ id, name: "You" }]} years={years} />
 
         {topics.length > 0 && <><h2 className="tag soft">What you studied</h2>
           <ul className="subjects">{topics.map((t) => <li key={t.name}><span>{t.name}</span><i className="line you" style={{ width: `${(t.minutes / mostTopic) * 100}%` }} /><strong>{minutesText(t.minutes)}</strong></li>)}</ul></>}

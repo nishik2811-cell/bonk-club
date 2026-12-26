@@ -18,6 +18,7 @@
   // world rather than blending into it.
   const FUR = "#f4ecda"; // warm ivory
   const FUR_SHADE = "#d9d3e0"; // pale cool-gray, belly/haunch shading
+  const FUR_FAR = "#e0d4bf"; // the same ivory in shadow, for the legs on the far side
   const ACCENT = "#c3b7dc"; // lavender-gray, ears/tail tip/paw pads
   const EYE = "#8fd8ff"; // icy blue
   const NOSE = "#c9a0c2"; // muted lavender-rose
@@ -88,6 +89,10 @@
     }
     turn = Math.min(1, turn);
     fillPath(ctx, FUR, () => ctx.ellipse(cx, headY, 40, 36, 0, 0, Math.PI * 2));
+    if (s.phones) { // headphones: the band goes over the head, behind the ears
+      ctx.strokeStyle = "#8f78e0"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.beginPath();
+      ctx.ellipse(cx + 5 * turn, headY + 2, 40 - 9 * turn, 39, 0, Math.PI, (2 - 0.2 * turn) * Math.PI); ctx.stroke();
+    }
 
     // ears, upright; while turned, both slide forward and the far one narrows
     const earShift = s.earFlat ? 4 : 0;
@@ -122,6 +127,12 @@
 
     // cheek shading
     shade(ctx, 0.35, () => ctx.ellipse(cx + 10 * turn, headY + 16, 30 - 4 * turn, 14, 0, 0, Math.PI * 2));
+
+    // a padded cup on each side, behind the eyes; turning hides the far one
+    if (s.phones) for (const [px, w] of [[cx - 40 + 13 * turn, 1], [cx + 40, 1 - turn]]) {
+      fillPath(ctx, "#8f78e0", () => ctx.ellipse(px, headY + 4, 10 * w, 15, 0, 0, Math.PI * 2));
+      fillPath(ctx, "#cbbdf7", () => ctx.ellipse(px, headY + 4, 5 * w, 9, 0, 0, Math.PI * 2));
+    }
 
     // eyes
     const eyeY = headY - 2;
@@ -345,7 +356,7 @@
   }
 
   function drawLeg(ctx, l) {
-    const color = l.near ? FUR : FUR_SHADE;
+    const color = l.near ? FUR : FUR_FAR;
     const [x0, y0] = l.top;
     const [x1, y1] = l.paw;
     // a slight bend: the back leg's knee sits forward, the front leg's elbow back
@@ -570,7 +581,7 @@
       ctx.translate(W / 2, H / 2 + cur.lift);
       ctx.rotate((cur.tilt * Math.PI) / 180);
       const f = cur.frontness;
-      cur.scarf = season === "winter";
+      cur.scarf = season === "winter"; cur.phones = music;
       ctx.scale(cur.dir * cur.squashX * (0.62 + 0.38 * Math.abs(2 * f - 1)), cur.squashY);
       ctx.translate(-W / 2, -H / 2 - cur.lift);
       if (f >= 0.5) drawFront(ctx, cur, 1 - f); else drawSide(ctx, cur, 1 - f);
@@ -604,20 +615,10 @@
       const front = f >= 0.5, turn = 1 - f, cx = front ? 110 : 158, cy = front ? 56 + cur.headBob : 88 - cur.raise + cur.headBob;
       ctx.save();
       if (front) { ctx.translate(cx, cy + 30); ctx.rotate((cur.headTilt * Math.PI) / 180); ctx.translate(-cx, -cy - 30); }
-      if (music) { // headphones: a band over the head and a padded cup on each ear
-        ctx.strokeStyle = "#8f78e0"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.beginPath();
-        if (turn < 0.5) ctx.ellipse(cx, cy + 2, 41, 42, 0, 1.04 * Math.PI, 1.96 * Math.PI);
-        else { ctx.moveTo(cx - 12, cy); ctx.quadraticCurveTo(cx - 14, cy - 32, cx - 2, cy - 38); }
-        ctx.stroke();
-        for (const px of turn < 0.5 ? [cx - 40, cx + 40] : [cx - 12]) {
-          fillPath(ctx, "#8f78e0", () => ctx.ellipse(px, cy + 4, 10, 15, 0, 0, Math.PI * 2));
-          fillPath(ctx, "#cbbdf7", () => ctx.ellipse(px, cy + 4, 5, 9, 0, 0, Math.PI * 2));
-        }
-      }
       if (performance.now() < snowUntil) {
         for (const [ox, oy, r] of [[-20, -26, 11], [-5, -33, 14], [13, -31, 12], [25, -23, 8]]) fillPath(ctx, "#ffffff", () => ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2));
       }
-      if (season === "autumn") {
+      if (season === "autumn" && !music) { // the headphones are enough on one head
         ctx.translate(cx + 4, cy - 38); ctx.rotate(-0.3 + Math.sin(t) * 0.08);
         fillPath(ctx, "#e2711d", () => { ctx.moveTo(-19, 0); ctx.quadraticCurveTo(0, -17, 19, 0); ctx.quadraticCurveTo(0, 17, -19, 0); });
       } else if (season === "summer" && !cur.blink) {

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { dayFor } from "@/lib/days";
 import { query } from "@/lib/db";
+import { addGoal, cleanGoal, MOST_GOALS, myGoals } from "@/lib/goals";
 import { dropNotch } from "@/lib/notch";
 import { stir } from "@/lib/quiet";
 import { me } from "@/lib/session";
@@ -14,8 +15,19 @@ const text = (f: FormData, key: string) => { const v = f.get(key); return typeof
 const fresh = () => revalidatePath("/", "layout");
 
 export async function startRound(_: StudyState, f: FormData): Promise<StudyState> {
-  const p = await who(), goal = text(f, "goal");
-  const ok = /^\d{1,18}$/.test(goal) && (await timer.startRound(query, p.id, dayFor(p.time_zone), goal, text(f, "subject")));
+  const p = await who(), today = dayFor(p.time_zone);
+  let goal = text(f, "goal");
+  if (!goal) { // the first one is made here, unless another tab just did
+    const timed = async () => (await myGoals(query, p.id, today)).find((g) => g.target_minutes)?.id ?? "";
+    goal = await timed();
+    if (!goal) {
+      const g = cleanGoal({ title: text(f, "title"), days: [0, 1, 2, 3, 4, 5, 6], timed: true, minutes: Number(text(f, "hours")) * 60 });
+      if (typeof g === "string") return { error: g };
+      if (!(await addGoal(query, p.id, today, g))) return { error: `That's the limit of ${MOST_GOALS} goals. Remove one first.` };
+      goal = await timed();
+    }
+  }
+  const ok = /^\d{1,18}$/.test(goal) && (await timer.startRound(query, p.id, today, goal, text(f, "subject")));
   await stir(p.id);
   fresh();
   return ok ? { saved: Date.now() } : { error: "A round is already going, or that goal isn't there any more." };

@@ -107,14 +107,24 @@ module.exports = async (win, dir, seasons) => {
     assert({ top: r.y === 0, left: r.x === L, right: r.right === R, bottom: r.bottom === B }[edge], "not touching the " + edge + ": " + JSON.stringify(r));
     assert(r.x >= L && r.right <= R && r.y >= 0 && r.bottom <= B, "off the screen: " + JSON.stringify(r));
   };
+  await js(`$("update").hidden = false`); // the most buttons there can be
   for (const [edge, x, y, s] of [["right", R, B * .45, "winter"], ["bottom", mid, B, "autumn"], ["left", L, B * .6, "rain"], ["bottom", R - 160, B, "spring"], ["top", mid, 0, "winter"]]) {
     for (let i = 0; i < 60 && await js("Boolean(slide)"); i++) await wait(50);
     await js(`pickUp(); slide.keep = true; dragTo(${x}, ${y})`); await wait(700); await js("drop()"); await wait(100); await landed(edge);
     await js(`setSeason("${s}"); onMusic(${JSON.stringify(song)})`); await wait(700); await snap(`f-${edge}-rest`);
     await js("setOpen(true)"); await wait(900); await snap(`f-${edge}-open`); await landed(edge);
-    assert(await js(`[...document.querySelectorAll("#keys button, #music button, #title")].every((el) => { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom; })`), edge + ": something is cut off");
+    const cut = () => js(`(() => { const b = box.getBoundingClientRect(), f = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(); return [...document.querySelectorAll("#keys button, #music button, #title")].filter((el) => { if (!el.getClientRects().length) return false; const r = el.getBoundingClientRect(); return !(r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom); }).map((el) => (el.id || el.dataset.do || el.textContent) + " " + f(el.getBoundingClientRect()) + " in " + f(b)).join("; "); })()`);
+    const fits = async (what) => {
+      for (let i = 0; i < 40 && await cut(); i++) await wait(50); // a slow computer may still be opening it
+      const bad = await cut(); if (bad) assert.fail(`${edge}, ${what}: cut off: ${bad}. Frames in a second: ${await js("new Promise((r) => { let n = 0; const f = () => { n++; requestAnimationFrame(f); }; f(); setTimeout(() => r(n), 1000); })")}, ${await js("document.visibilityState + ' ' + box.className")}`);
+    };
+    await fits("studying");
+    const idle = { linked: true, timer: null, focus: 25, ahead: 0, before: "Organic chemistry" }, goals = ["Algorithms exam", "Learn the guitar properly", "Organic chemistry"].map((title, i) => ({ id: String(i), title }));
+    for (const [what, now] of [["two", idle], ["pick", { ...idle, goals }]]) { await js(`onTimer(${JSON.stringify(now)})`); await wait(150); await fits(what); await snap(`f-${edge}-${what}`); }
+    await js(`onTimer({ linked: false, alone: true }); $("pause").hidden = false; $("pause").textContent = "Break"; $("link").textContent = "Connect"`);
     await js("onMusic(null); setOpen(false)"); await wait(450);
   }
+  await js(`$("update").hidden = true`);
   assert.deepEqual(JSON.parse(await js(`localStorage.getItem("spot")`))[0], "top");
   await js("setOpen(true)"); await wait(500);
 
@@ -156,6 +166,8 @@ module.exports = async (win, dir, seasons) => {
   await js(`grab(${now.x + from * 110}, 60); Object.assign(held, { r: 9, vx: ${-from * 600}, vy: -60, at: performance.now() }); toss()`);
   await wait(330); assert((await js("kitty.state()")).snowy, "a thrown ball should leave snow on the cat"); await snap("a-bonk-open");
 
+  await js(`$("pin").click(); setOpen(false)`); assert.equal(await js("open"), true, "pinned, it should stay open");
+  await js(`$("pin").click(); setOpen(false)`); assert.equal(await js("open"), false, "unpinned, it should fold up again"); await wait(500);
   await js(`setOpen(true); document.getElementById("pause").click()`);
   const time = () => js(`document.getElementById("time").textContent`);
   const frozen = await time(); await wait(2500);

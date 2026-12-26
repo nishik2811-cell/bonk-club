@@ -4,7 +4,7 @@ import type { Query } from "./db.ts";
 import { dayFor, weekday } from "./days.ts";
 import { LINK, PAIR, type Link, type Someone } from "./friends.ts";
 import { progress } from "./progress.ts";
-import { stats, type Score } from "./stats.ts";
+import { stats, year, type Score } from "./stats.ts";
 
 export const MOST_PEOPLE = 8, MOST_GROUPS = 10; // more lines than this can't be told apart on one graph
 export type GroupRow = { id: string; name: string; joined: boolean; people: string[] };
@@ -60,6 +60,7 @@ export async function groupStats(q: Query, me: string, ids: string[], zone: stri
   const scores = await asSeen(me, ids, async (v, who) => { const s = await stats(q, v, who, zone, range, now); days = s.days; return s.scores; });
   return { days, scores };
 }
+export const groupYear = async (q: Query, me: string, ids: string[], zone: string, now = new Date()) => Object.fromEntries(await asSeen(me, ids, async (v, who) => Object.entries(await year(q, v, who, zone, now))));
 // The group's own ranking, from Monday on. Finishing your days counts as much as long hours, so showing up beats cramming once.
 export const POINTS = { hour: 10, day: 10, streak: 7 }; // for an hour studied, for a finished day, and the most a streak adds (1 a day)
 export type Place = { id: string; name: string; rank: number; points: number; minutes: number; byHand: number; full: number; streak: number };

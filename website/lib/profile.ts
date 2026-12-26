@@ -16,7 +16,7 @@ export async function facts(q: Query, id: string, zone: string, now = new Date()
          (select count(*) from days where done = total)::int as days, exists (select 1 from days where day = today and done = total) as done_today`, [[id], [today], viewer]),
     q(`with r as (select s.day, s.started_at, s.planned_minutes * 60 as planned,
            greatest(0, least(s.planned_minutes * 60, extract(epoch from coalesce(s.ended_at, s.paused_at, now()) - s.started_at) - s.paused_seconds)) as secs
-         from sessions s join goals g on g.id = s.goal_id where s.user_id = $1 and s.started_at is not null and ${may("g.user_id", "g.sees", "$3::bigint")}),
+         from sessions s join goals g on g.id = s.goal_id where s.user_id = $1 and s.started_at is not null and g.target_minutes is not null and ${may("g.user_id", "g.sees", "$3::bigint")}),
        per as (select day, sum(secs) as secs, count(*) filter (where secs >= planned)::int as full_rounds from r group by day)
        select (coalesce(sum(secs), 0) / 60)::int as minutes, (coalesce(max(secs), 0) / 60)::int as longest, coalesce(max(full_rounds), 0)::int as rounds,
          exists (select 1 from r where secs >= planned and extract(hour from started_at at time zone $2) between 4 and 6) as early from per`, [id, zone, viewer]),

@@ -33,7 +33,7 @@ body {
 .digit, .digit b { font-weight: inherit; }
 .digit { position: relative; display: block; height: 1em; overflow: hidden; }
 .digit > b { display: block; }
-.digit .out { position: absolute; inset: 0; animation: digit-out .55s both cubic-bezier(.6, 0, .2, 1); }
+.digit .roll-out { position: absolute; inset: 0; animation: digit-out .55s both cubic-bezier(.6, 0, .2, 1); }
 .digit .in { animation: digit-in .55s both cubic-bezier(.6, 0, .2, 1); }
 @keyframes digit-out { to { transform: translateY(-105%); } }
 @keyframes digit-in { from { transform: translateY(105%); } }
@@ -155,6 +155,7 @@ button.row:hover .mark circle { stroke: var(--ink); }
 .done .bar i { background: var(--ink); }
 .by-hand { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; }
 .by-hand form:first-child { display: flex; gap: 8px; }
+.tick-row { display: flex; align-items: center; gap: 14px; } .tick-row .row { flex: 1; min-width: 0; } .timing { flex: none; display: flex; align-items: center; gap: 10px; } .by-hand .timing { margin-left: auto; }
 .by-hand input { width: 84px; padding: 7px 10px; }
 button.small { min-height: 40px; padding: 0 14px; font-size: 14px; background: transparent; color: inherit; border: 1px solid var(--line); }
 button.small:hover { border-color: currentColor; background: transparent; color: inherit; }
@@ -347,7 +348,7 @@ dialog::backdrop { background: #1a0902b3; }
 .chips nav { gap: 14px; flex: none; flex-wrap: wrap; justify-content: start; }
 .chips + h2 { margin-top: 28px; }
 .board { list-style: none; padding: 0; }
-.board li { display: grid; grid-template-columns: 22px minmax(80px, 1.1fr) 2fr 74px; align-items: center; gap: 4px 14px; padding: 12px 0; }
+.board li { display: grid; grid-template-columns: 22px minmax(80px, 1.1fr) 2fr 92px; align-items: center; gap: 4px 14px; padding: 12px 0; }
 .board i { font-style: normal; color: var(--soft); font-variant-numeric: tabular-nums; }
 .board b { font-weight: 600; overflow-wrap: anywhere; } .board a { text-decoration: none; } .board a:hover { text-decoration: underline; }
 .board strong { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -368,10 +369,11 @@ dialog::backdrop { background: #1a0902b3; }
 .cols small { position: absolute; top: 100%; left: 50%; translate: -50% 6px; font: 500 11px var(--mono), monospace; white-space: nowrap; }
 .tip { position: absolute; z-index: 2; bottom: calc(100% - 26px); translate: -50% 0; padding: 8px 11px; border-radius: 6px; background: var(--ink); color: var(--panel); font-size: 13px; line-height: 1.45; white-space: nowrap; pointer-events: none; }
 .tip b { display: block; } .tip span { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
-.weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 26px 44px; }
-.weeks h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-.weeks svg { display: block; width: 100%; max-width: 330px; }
-.weeks rect { stroke-width: 1; } .weeks text { font: 500 8px var(--mono), monospace; fill: var(--soft); }
+.weeks { display: grid; gap: 26px; }
+.weeks > div { min-width: 0; } .weeks h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.year { overflow-x: auto; direction: rtl; scrollbar-width: none; } /* so it starts at today */
+.year svg { display: block; width: 100%; min-width: 600px; direction: ltr; }
+.shades svg { display: inline-block; width: 58px; margin: 0 4px; vertical-align: -1px; } .weeks text { font: 500 9px var(--mono), monospace; fill: var(--soft); }
 .subjects li { display: grid; grid-template-columns: minmax(90px, 1fr) 2.4fr 74px; align-items: center; gap: 14px; border: 0; padding: 7px 0; }
 .subjects span { overflow-wrap: anywhere; } .subjects strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .table { margin-top: 6px; font-size: 14px; } .table summary { font-weight: 500; color: var(--soft); }
@@ -443,7 +445,7 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
 @media (prefers-reduced-motion: reduce) {
   .boot { display: none !important; }
   .panel, body { transition: none; } .story[open], .told > div, .ticks .now b { animation: none; } .strike { display: none; }
-  .digit b { animation: none !important; } .digit .out { display: none !important; } .bar i { transition: none; } }
+  .digit b { animation: none !important; } .digit .roll-out { display: none !important; } .bar i { transition: none; } }
 
 /* The planner. */
 .page > p + form { margin-top: 24px; } .page > form + form:not(.linked) { margin-top: 36px; }
@@ -491,3 +493,20 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
 .podium i { width: 100%; margin-top: 10px; padding-top: 10px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--ink) 13%, transparent); font-style: normal; font-size: 30px; line-height: 1; font-weight: 700; height: 54px; }
 .podium .place-1 i { height: 118px; background: var(--hot); color: #1a0902; font-size: 44px; } .podium .place-2 i { height: 84px; } .podium .place-1 .face { width: 56px; height: 56px; font-size: 21px; outline: 2px solid var(--hot); outline-offset: 3px; }
 .places { border-top: 1px solid var(--ink); } .places li { grid-template-columns: 22px 1fr auto; } .places li:first-child { border-top: 0; } .places li > div { min-width: 0; display: grid; } .places small { grid-column: auto; } .places .me strong, .places .me i { color: var(--alert); }
+
+/* The timetable. One day at a time where there's little room, the whole week where there's more. */
+.page:has(> .timetable) { width: 100%; } .page:has(> .timetable) > :not(.timetable) { max-width: 640px; }
+.timetable { container-type: inline-size; margin-top: 24px; }
+.week-days { margin-top: 18px; } .week-days ul { list-style: none; padding: 0; margin: 8px 0; } .week-days section:not([data-shown]) { display: none; } .week-days h2 { margin: 0; }
+.class { display: grid; gap: 2px; width: 100%; min-height: 0; padding: 10px 0; border-radius: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+.class:hover { background: none; color: inherit; border-color: currentColor; } .class > span { font: 500 12px var(--mono), monospace; color: var(--soft); } .class b { font-size: 16px; line-height: 1.25; } .class small:empty { display: none; }
+.class.rest b { font-weight: 400; font-size: 14px; color: var(--soft); }
+@container (min-width: 700px) {
+  .timetable > .days { display: none; } .week-days { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); gap: 0 16px; } .week-days section:not([data-shown]) { display: block; } .week-days section[data-extra] { display: none; }
+  .class b { font-size: 14px; }
+}
+.class-edit { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 24px; border-radius: 10px; background: var(--panel); color: var(--ink); overflow: auto; } .class-edit h2 { margin: 0; font: 600 18px var(--sans), system-ui, sans-serif; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .pair[hidden] { display: none; } .edit-more > span { display: flex; gap: 18px; align-items: center; }
+.from-photo { display: grid; gap: 14px; justify-items: start; max-width: 380px; margin: 24px 0; } .from-photo .button { display: inline-grid; place-items: center; } .from-photo .button:focus-within { outline: 2px solid var(--hot); outline-offset: 2px; }
+.check-it { display: grid; gap: 14px; } .check-it .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; } .check-it img { display: block; max-width: 100%; max-height: 300px; border: 1px solid var(--line); border-radius: 6px; }
+.classes { list-style: none; padding: 0; } .classes li { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; } .classes li > span { flex: none; font: 500 13px var(--mono), monospace; color: var(--soft); } .classes div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .classes small { display: block; } .classes .past { opacity: .55; } .classes em { font: 500 12px var(--mono), monospace; text-transform: uppercase; color: var(--alert); }

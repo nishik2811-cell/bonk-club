@@ -3,6 +3,7 @@ import { useState } from "react";
 import { minutesText } from "@/lib/days";
 
 export type Series = { name: string; values: number[] };
+const mark = (m: number) => m < 60 ? minutesText(m) : `${m / 60}h`; // 1.5h, because "1h 30 min" doesn't fit beside the chart
 const STEPS = [15, 30, 60, 120, 180, 240, 360, 600, 1200, 1800, 3000, 6000]; // gridlines fall on round times
 // Minutes a day, you beside one friend or the average of them all.
 export function Daily({ days, you, them }: { days: { long: string; short: string }[]; you: Series; them: Series | null }) {
@@ -12,7 +13,7 @@ export function Daily({ days, you, them }: { days: { long: string; short: string
     <>
       {them && <ul className="legend"><li><i className="you" />You</li><li><i className="them" />{them.name}</li></ul>}
       <div className="plot" aria-hidden="true" onPointerLeave={() => set(null)}>
-        {Array.from({ length: top / step + 1 }, (_, i) => <div key={i} className="grid" style={{ bottom: `${(i * step / top) * 100}%` }}><span>{i ? minutesText(i * step) : 0}</span></div>)}
+        {Array.from({ length: top / step + 1 }, (_, i) => <div key={i} className="grid" style={{ bottom: `${(i * step / top) * 100}%` }}><span>{i ? mark(i * step) : 0}</span></div>)}
         <div className="cols">{days.map((d, i) => (
           <div key={i} className={on === i ? "on" : undefined} style={{ height: "100%" }} onPointerEnter={() => set(i)} onPointerDown={() => set(i)}>
             {all.map((s, k) => <i key={k} className={k ? "them" : "you"} style={{ height: `${(s.values[i] / top) * 100}%` }} />)}
@@ -41,7 +42,7 @@ export function Race({ days, people, me }: { days: { long: string; short: string
   return (
     <>
       <div className="plot race" aria-hidden="true" style={{ height: TALL }} onPointerLeave={() => set(null)}>
-        {Array.from({ length: top / step + 1 }, (_, i) => <div key={i} className="grid" style={{ bottom: `${(i * step / top) * 100}%` }}><span>{i ? minutesText(i * step) : 0}</span></div>)}
+        {Array.from({ length: top / step + 1 }, (_, i) => <div key={i} className="grid" style={{ bottom: `${(i * step / top) * 100}%` }}><span>{i ? mark(i * step) : 0}</span></div>)}
         <svg viewBox={`0 0 100 ${top}`} preserveAspectRatio="none">{order.map((p) => <polyline key={p.id} className={color(p.id)} points={p.sums.map((v, i) => `${x(i)},${top - v}`).join(" ")} />)}</svg>
         {order.filter((p) => color(p.id)).map((p) => <b key={p.id} className={color(p.id)} style={{ left: `${x(on ?? days.length - 1)}%`, bottom: `${(p.sums[on ?? days.length - 1] / top) * 100}%` }} />)}
         <div className="cols">{days.map((d, i) => <div key={i} className={on === i ? "on" : undefined} style={{ height: "100%" }} onPointerEnter={() => set(i)} onPointerDown={() => set(i)}>{(days.length - 1 - i) % every === 0 && <small>{d.short}</small>}</div>)}</div>

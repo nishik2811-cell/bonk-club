@@ -18,7 +18,7 @@ async function person(name = "T") {
 const link = async (me: string, them: string) => (await f.personByUsername(q, me, (await q("select username from users where id = $1", [them]))[0].username))!.link;
 const befriend = async (x: string, y: string) => { await f.ask(q, x, y); await f.accept(q, y, x); };
 const now = async (me: string, them: string) => (await f.friendsNow(q, me, "UTC", NOON)).find((p) => p.id === them);
-const gym = async (u: string) => { await g.addGoal(q, u, DAY, { title: "Gym", days: 127, targetMinutes: null }); return (await g.dayItems(q, u, DAY))[0].id; };
+const gym = async (u: string) => { await g.addGoal(q, u, DAY, { title: "Gym", days: 127, targetMinutes: null }); return (await g.dayItems(q, u, DAY)).find((i) => i.title === "Gym")!.id; };
 
 test("ask, accept, unfriend", async () => {
   const x = await person(), y = await person();
@@ -100,6 +100,8 @@ test("nobody gets hit while studying, and hitting back waits until your own day 
   const f1 = (await now(x, y))!;
   assert.deepEqual([f1.cant, f1.doing, f1.subject, f1.left], ["studying", "studying", "Maths", 25]);
   assert.equal(await f.hit(q, x, "UTC", y, "scratch", NOON), "studying");
+  await t.endRound(q, y); const lift = await gym(y); await t.startRound(q, y, DAY, lift, ""); const f2 = (await now(x, y))!;
+  assert.deepEqual([f2.cant, f2.doing, f.doingNow(f2)], ["studying", "active", "Gym, 25 min left"]);
   await t.endRound(q, y);
   assert.equal(await f.hit(q, y, "UTC", x, "scratch", NOON), null);
   assert.equal(await f.hit(q, x, "UTC", y, "scratch", NOON), "yours");

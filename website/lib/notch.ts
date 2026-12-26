@@ -1,6 +1,6 @@
 // Connecting the desktop notch. The notch makes a secret and sends only its hash, the "challenge", through the browser.
 // Allow gives back a code that works once, for two minutes, and only together with that secret, so nothing else
-// on the computer can use it. What the notch gets is its own key: it works the timer, shows who hit you, and nothing else.
+// on the computer can use it. What the notch gets is its own key: it works the timer, names your study goals, shows who hit you, and nothing else.
 import { newToken, sha256, startLogin } from "./auth.ts";
 import type { Query } from "./db.ts";
 

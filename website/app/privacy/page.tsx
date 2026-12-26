@@ -42,6 +42,7 @@ export default function Privacy() {
           <li>Vercel runs the site, Neon holds the database and Gmail sends the emails.</li>
           <li>Notifications go through whoever makes your browser, like Google, Apple or Mozilla. They&apos;re encrypted, so only your device can read them.</li>
           <li>If you use the AI planner, your goal goes to Tavily, which searches the web. Your goal, your level, your times and the topics in your plan go to NVIDIA, which writes it. Your name and email address don't.</li>
+          <li>If you upload a photo of your timetable, the photo and your batch go to NVIDIA to be read. The photo isn't kept here. Only you can see your timetable.</li>
         </ul>
 
         <h2>Deleting your account</h2>

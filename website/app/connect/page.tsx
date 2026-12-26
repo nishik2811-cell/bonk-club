@@ -14,7 +14,7 @@ export default async function Connect({ searchParams }: { searchParams: Promise<
   return (
     <Door>
       <h1>Connect the notch?</h1>
-      <p>It will show the timer for <b>{person.name}</b> (@{person.username}) and hits from your friends, and can start, pause and end rounds. Nothing else.</p>
+      <p>It will show the timer for <b>{person.name}</b> (@{person.username}), your study goals and hits from your friends, and can start, pause and end rounds. Nothing else.</p>
       <form action="/connect/allow" method="post">
         <input type="hidden" name="port" value={port} /><input type="hidden" name="challenge" value={challenge} />
         <button type="submit">Allow</button>

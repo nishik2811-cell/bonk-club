@@ -23,17 +23,26 @@
   #notch.bottom.open { border-radius: 22px 22px 0 0; }
   #clock { z-index: 1; right: 16px; top: calc((var(--bar) - 18px) / 2); font-size: 14px; line-height: 18px; font-weight: 700; text-shadow: 0 0 6px #000, 0 1px 2px #000; }
   .open #clock { top: 9px; font-size: 16px; }
+  #day { z-index: 1; right: 68px; top: calc((var(--bar) - 18px) / 2); line-height: 18px; white-space: nowrap; }
+  .open #day { top: 9px; right: 74px; }
   #what { left: 0; right: 0; top: 46px; text-align: center; opacity: 0; transition: opacity .2s; }
   .open #what { opacity: .92; }
   .keys { position: absolute; left: 50%; transform: translateX(-50%); bottom: 9px; display: flex; gap: 5px; opacity: 0; visibility: hidden; transition: opacity .2s; }
   .open .keys { opacity: 1; visibility: visible; }
   button {
-    font: 500 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--cream); background: #0006;
+    font: 500 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--cream); background: #140a06e0; /* nearly solid, so flowers and snow don't show through the words */
     border: 0; border-radius: 12px; height: 24px; padding: 0 11px; cursor: pointer;
   }
   button:hover { background: var(--hot); color: #1a0902; }
+  .keys button { white-space: nowrap; }
+  #pin { width: 28px; padding: 0; display: grid; place-items: center; }
+  #pin[hidden] { display: none; }
+  #pin[aria-pressed=true] { background: var(--hot); color: #1a0902; }
+  #pin svg { width: 12px; height: 12px; fill: currentColor; }
+  #picks { display: contents; }
+  #picks button { max-width: 110px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
   #song {
-    position: absolute; left: calc(50% + 60px); right: 82px; top: calc((var(--bar) - 18px) / 2); text-align: right;
+    position: absolute; left: calc(50% + 60px); right: 156px; top: calc((var(--bar) - 18px) / 2); text-align: right;
     font: 600 12px/18px "Inter Tight", Inter, system-ui, sans-serif; text-shadow: 0 0 5px #000, 0 1px 2px #000;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s;
   }
@@ -75,6 +84,7 @@
 <div id="notch">
   <canvas id="scene" aria-hidden="true"></canvas>
   <div id="time" role="timer">25:00</div>
+  <div id="day" class="label"></div>
   <div id="clock" class="label"></div>
   <div id="what" class="label"></div>
   <div id="song" hidden></div>
@@ -88,7 +98,11 @@
   <div id="keys" class="keys">
     <button id="season" title="Change season"></button>
     <button id="pause">Break</button>
+    <button id="again" hidden>Resume previous</button>
+    <span id="picks"></span>
     <button id="link">Connect</button>
+    <button id="update" hidden>Update</button>
+    <button id="pin" aria-pressed="false" aria-label="Keep it open" title="Keep it open"><svg viewBox="0 0 12 12"><path d="M3.5 0h5v1.2L7.8 2v2.8L10 7v1H6.6v3.2L6 12l-.6-.8V8H2V7l2.2-2.2V2l-.7-.8z"/></svg></button>
     <button id="end" aria-label="Close" title="Close">✕</button>
   </div>
 </div>
@@ -124,22 +138,36 @@ function says() {
   if (site.alone) return resting ? "BREAK · CAT NAP" : "STUDY · ROUND 1 OF 4";
   if (!site.linked) return "CONNECT IT TO START";
   const t = site.timer, name = t?.subject || "Study";
-  return { none: "READY WHEN YOU ARE", paused: "PAUSED", break: "BREAK · CAT NAP", ready: "BREAK'S OVER",
-    studying: `${name.length > 18 ? name.slice(0, 17) + "…" : name} · ROUND ${t?.round} OF 4`.toUpperCase() }[doing()];
+  const short = (s) => (s.length > 18 ? s.slice(0, 17) + "…" : s);
+  return { none: picking ? "WHAT'S IT FOR?" : site.before ? `LAST TIME: ${short(site.before)}`.toUpperCase() : "READY WHEN YOU ARE", paused: "PAUSED", break: "BREAK · CAT NAP", ready: "BREAK'S OVER",
+    studying: `${short(name)} · ROUND ${t?.round} OF 4`.toUpperCase() }[doing()];
 }
+let picking = null; // the study goals to choose from, after Start new
 function onTimer(now) {
   const was = doing(); site = now;
   const d = doing();
+  picking = d === "none" && site.linked && open ? now.goals ?? picking : null;
   if (d !== was) kitty.setAsleep(d === "break" || d === "paused");
-  $("pause").hidden = !site.linked;
-  $("pause").textContent = { none: "Start", studying: "Pause", paused: "Resume" }[d] ?? "Study";
+  keys();
+  $("pause").textContent = { none: site.before ? "Start new" : "Start", studying: "Pause", paused: "Resume" }[d] ?? "Study";
   $("link").textContent = !site.linked ? "Connect" : d === "studying" || d === "paused" ? "End" : "Done";
   $("link").hidden = site.linked && d === "none";
   tick();
 }
+function keys() {
+  const d = doing();
+  $("season").hidden = Boolean(picking); $("pause").hidden = !site.linked || Boolean(picking); $("again").hidden = d !== "none" || !site.before || Boolean(picking); $("pin").hidden = Boolean(picking);
+  $("end").title = picking ? "Back" : "Close"; $("end").setAttribute("aria-label", $("end").title);
+  $("picks").replaceChildren(...(picking ? [...picking, { title: "Other…" }] : []).map((g) => {
+    const b = document.createElement("button"); b.textContent = b.title = g.title;
+    b.onclick = () => { picking = null; keys(); tick(); window.notch?.timer(g.id ? "start:" + g.id : "study"); };
+    return b;
+  }));
+}
 function tick() {
   const left = Math.ceil(msLeft() / 1000);
   $("time").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+  const [day, month, date] = String(new Date()).split(" "); $("day").textContent = `${day} ${+date} ${month}`;
   $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   $("what").textContent = says();
 }
@@ -147,10 +175,14 @@ setInterval(tick, 250);
 
 // ---- open after a short hover, so passing over it does nothing
 let open = false, hoverTimer, autoHover = true, mouseIn = false;
+let pinned = false; // they want the wide one, so it only folds up while it's being carried
+try { pinned = localStorage.getItem("pin") === "1"; } catch {}
 function setOpen(v) {
+  v ||= pinned && !slide;
   open = v;
   if (v) reach(); else setTimeout(reach, 340); // let it finish closing first
   box.classList.toggle("open", v);
+  if (!v && picking) { picking = null; keys(); tick(); }
   place();
 }
 // Only real movement counts. Just after starting, the desktop can report an old mouse position that
@@ -174,7 +206,7 @@ box.addEventListener("mouseleave", () => {
 });
 
 $("pause").onclick = () => {
-  if (site.linked) return window.notch?.timer({ none: "start", studying: "pause", paused: "resume" }[doing()] ?? "next");
+  if (site.linked) return window.notch?.timer({ none: "goals", studying: "pause", paused: "resume" }[doing()] ?? "next");
   if (resting) startedAt = Date.now(); else banked = studied();
   resting = !resting;
   kitty.setAsleep(resting);
@@ -210,7 +242,14 @@ function within(e, a) { // keep all of it on the screen, and on the sides clear 
   return Math.max(w / 2 + (onSide ? BAR + 4 : 8), Math.min((onSide ? B : FW) - w / 2 - 8, a));
 }
 // Only this part of the window exists for the mouse; everything else belongs to what's underneath.
-function reach() { window.notch?.setShape(slide ? { x: 0, y: 0, width: innerWidth, height: innerHeight } : area()); }
+// While it slides it needs the edges it can slide along, and never the middle: once it has covered the whole screen,
+// GNOME goes on losing every click anywhere, long after it is small again.
+const RIM = 90;
+function reach() {
+  const w = innerWidth, h = innerHeight;
+  window.notch?.setShape(slide ? [{ x: 0, y: 0, width: w, height: RIM }, { x: 0, y: B - RIM, width: w, height: h - B + RIM },
+    { x: 0, y: 0, width: L + RIM, height: h }, { x: R - RIM, y: 0, width: w - R + RIM, height: h }] : area());
+}
 
 function setSpot(e, a) {
   edge = e; side = e === "left" || e === "right";
@@ -293,7 +332,7 @@ function glide(now) {
   kitty.update(now); kitty.draw(riderCtx, 42, 0, season, now / 1000);
   if (!slide.held && Math.abs(gap) < 1.5 && Math.abs(len - slide.len) < 4) {
     const spot = slide.spot; slide = null;
-    setSpot(...spot);
+    setSpot(...spot); setOpen(false); // or open again, if it's pinned
     box.classList.remove("gone"); rider.classList.remove("on"); rider.style.opacity = "";
     setTimeout(() => { if (!slide) blob.classList.remove("on"); }, 120);
     return;
@@ -302,41 +341,56 @@ function glide(now) {
 }
 
 $("link").onclick = () => window.notch?.timer(!site.linked ? "connect" : doing() === "studying" || doing() === "paused" ? "end" : "stop");
-$("end").onclick = () => window.notch?.close();
+$("again").onclick = () => window.notch?.timer("start");
+$("end").onclick = () => { if (!picking) return window.notch?.close(); picking = null; keys(); tick(); };
+$("pin").setAttribute("aria-pressed", pinned);
+$("pin").onclick = () => { pinned = !pinned; $("pin").setAttribute("aria-pressed", pinned); try { localStorage.setItem("pin", pinned ? "1" : ""); } catch {} };
+$("update").onclick = () => window.notch?.update();
+window.notch?.onUpdate((version) => { $("update").hidden = !version; $("update").title = `Version ${version} is out`; });
 
 // ---- seasons
-const NAMES = ["winter", "autumn", "rain", "summer", "spring"];
+const NAMES = ["winter", "autumn", "rain", "summer", "spring", "music"];
 const SKY = {
   winter: ["#0f1830", "#2b3c63"], autumn: ["#26110a", "#6b3114"], rain: ["#11181f", "#2c3b47"],
   summer: ["#123a4c", "#b4552a"], spring: ["#14301f", "#3b6a43"],
+  music: ["#15101f", "#251a35"],
 };
 let season, bits, flowers;
 function setSeason(name) {
   season = NAMES.includes(name) ? name : "winter";
   $("season").textContent = season;
-  const count = { winter: 60, autumn: 26, rain: 70, summer: 16, spring: 22 }[season] * W / 340;
+  const count = { winter: 60, autumn: 26, rain: 70, summer: 16, spring: 22, music: 0 }[season] * W / 340;
   const leaf = ["#e2711d", "#c1440e", "#f2a541", "#a63c06", "#d98324"], petal = ["#ffc2d9", "#ffe3ee", "#ff9fc4"];
   bits = Array.from({ length: count }, () => ({
     x: Math.random(), y: Math.random(), v: rnd(.6, 1.4), r: rnd(.8, 2.1), p: rnd(0, TAU),
     c: (season === "autumn" ? leaf : petal)[Math.floor(Math.random() * (season === "autumn" ? 5 : 3))],
   }));
-  const blooms = ["#ff8fb8", "#ffd166", "#fff1f6", "#c9a0ff", "#ff6f91", "#8fd8ff"];
   flowers = Array.from({ length: W / 2.6 }, (_, i) => ({
-    x: (i + rnd(-.4, 1.4)) / (W / 2.6), tall: rnd(.25, 1), r: rnd(2.2, 4.2), p: rnd(0, TAU), c: blooms[i % blooms.length],
+    x: (i + rnd(-.4, 1.4)) / (W / 2.6), tall: rnd(.25, 1), r: rnd(2.2, 4.2), p: rnd(0, TAU), c: i % BLOOMS.length,
   })).sort((a, b) => b.tall - a.tall);
+  listen();
 }
 $("season").onclick = () => setSeason(NAMES[(NAMES.indexOf(season) + 1) % NAMES.length]);
 
 const disc = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
 const oval = (x, y, rx, ry, c, a = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, a, 0, TAU); ctx.fill(); };
+// Flowers are painted once, in each colour and turned four ways, and then only copied: there are hundreds of petals.
+const BLOOMS = ["#ff8fb8", "#ffd166", "#fff1f6", "#c9a0ff", "#ff6f91", "#8fd8ff"], CELL = 32;
+const grass = document.createElement("canvas"), heads = document.createElement("canvas"); heads.width = CELL * BLOOMS.length; heads.height = CELL * 4;
+{ const c = heads.getContext("2d"), dot = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+  BLOOMS.forEach((color, i) => { for (let turn = 0; turn < 4; turn++) {
+    const x = (i + .5) * CELL, y = (turn + .5) * CELL;
+    for (let p = 0; p < 5; p++) { const a = (p + turn / 4) / 5 * TAU; dot(x + Math.cos(a) * 8, y + Math.sin(a) * 8, 6.6, color); }
+    dot(x, y, 5, color === "#ffd166" ? "#c1440e" : "#ffd166");
+  } }); }
 function leafAt(x, y, s, a, c) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c; ctx.beginPath();
   ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * .9, s, 0); ctx.quadraticCurveTo(0, s * .9, -s, 0); ctx.fill(); ctx.restore();
 }
-function ground(h, tall, color) {
-  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, h);
-  for (let x = 0; x <= W; x += 10) ctx.lineTo(x, h - tall - Math.sin(x / 38) * tall * .35);
-  ctx.lineTo(W, h); ctx.fill();
+function ground(h, tall, color, c = ctx) {
+  c.fillStyle = color; c.beginPath(); c.moveTo(0, h);
+  for (let x = 0; x <= W; x += 10) c.lineTo(x, h - tall - Math.sin(x / 38) * tall * .35);
+  c.lineTo(W, h); c.fill();
 }
 function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
   const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -373,18 +427,98 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
       ctx.lineTo(W, h); ctx.fill();
     }
     for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
-  } else {
-    ground(h, 2 + 5 * k, "#1f4a2b");
-    const size = .55 + .45 * k;
-    for (const f of flowers) {
-      const x = f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, top = h - (3 + f.tall * (7 + 21 * k)), r = f.r * size;
-      ctx.strokeStyle = "#7fc27a"; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(f.x * W, h); ctx.quadraticCurveTo(f.x * W, (h + top) / 2, x, top); ctx.stroke();
-      for (let i = 0; i < 5; i++) { const a = f.p + i / 5 * TAU; disc(x + Math.cos(a) * r * .8, top + Math.sin(a) * r * .8, r * .66, f.c); }
-      disc(x, top, r * .5, f.c === "#ffd166" ? "#c1440e" : "#ffd166");
+  } else if (season === "music") {
+    // One sound wave on each side of the time and the buttons, only where there are no words. The deep notes are in the middle, so each beat kicks it up there.
+    ctx.font = "600 12px 'Inter Tight', Inter, system-ui, sans-serif";
+    const words = $("song").hidden ? 0 : Math.min(W / 2 - 216, ctx.measureText($("song").textContent).width), half = 42 + Math.max(100, $("keys").offsetWidth / 2 - 30) * k, mid = h * (.5 + .24 * k);
+    for (const [a, b, up] of [[14, W / 2 - half, h * (.47 + .06 * k)], [W / 2 + half, W - 14 - (1 - k) * (150 + words), h * (.47 - .23 * k)]]) {
+      const n = Math.round((b - a) / 5), step = (b - a) / n, down = Math.min(up, h - mid - 3), across = ctx.createLinearGradient(a, 0, b, 0);
+      ["#8fb4ff00", "#a9a4ff", "#d9a0f5", "#ffb3c7", "#ffd3a8", "#ffb3c7", "#d9a0f5", "#a9a4ff", "#8fb4ff00"].forEach((c, i) => across.addColorStop(i / 8, c));
+      ctx.fillStyle = across; ctx.shadowColor = "#d9a0f5"; ctx.shadowBlur = 6 + 10 * levels[1]; ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const off = Math.abs((i + .5) / n - .5) * 2, x = a + (i + .5) * step, wide = step * .8;
+        const tall = Math.cos(off * Math.PI / 2) ** .6 * levels[Math.round(off * (BANDS - 1))] * (i % 3 === 1 ? 1 : i % 3 ? .5 : .72);
+        for (const to of [-2 - up * tall, 2 + down * tall]) { ctx.moveTo(x - wide, mid); ctx.quadraticCurveTo(x - .9, mid, x, mid + to); ctx.quadraticCurveTo(x + .9, mid, x + wide, mid); }
+      }
+      ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#fff8f0"; ctx.beginPath(); ctx.ellipse((a + b) / 2, mid, (b - a) / 2, 1.1, 0, 0, TAU); ctx.fill();
     }
+  } else {
+    const size = .55 + .45 * k, sway = (f) => f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, topOf = (f) => h - (3 + f.tall * (7 + 21 * k));
+    if (grass.of !== flowers || grass.h !== h) { // the ground and stems only change while it opens or closes
+      Object.assign(grass, { of: flowers, h, width: W * 2, height: OPEN_H * 2 });
+      const c = grass.getContext("2d"); c.scale(2, 2); ground(h, 2 + 5 * k, "#1f4a2b", c);
+      c.strokeStyle = "#7fc27a"; c.lineWidth = 1.1; c.beginPath();
+      for (const f of flowers) { c.moveTo(f.x * W, h); c.lineTo(f.x * W, topOf(f)); }
+      c.stroke();
+    }
+    ctx.drawImage(grass, 0, 0, W, OPEN_H);
+    for (const f of flowers) { const d = f.r * size * CELL / 10; ctx.drawImage(heads, f.c * CELL, Math.floor(f.p / TAU * 4) * CELL, CELL, CELL, sway(f) - d / 2, topOf(f) - d / 2, d, d); }
     for (const b of bits) leafAt(b.x * W + Math.sin(t * .9 + b.p) * 16, fall(b, .07), 2.4, t * b.v + b.p, b.c);
   }
 }
+
+// ---- the wave's ears: the last bit of sound, split from deep to high
+const BANDS = 34, HEAR = 2048, sound = new Float32Array(HEAR), levels = new Float32Array(BANDS), pitch = (i) => 50 * 180 ** (i / BANDS);
+let playing = false, rate = 24000, fresh = false, loud = 0, heardAt = -1e9, askedAt = 0, ears = null;
+function onSound(part, hz) {
+  rate = hz; if (part.length > HEAR) part = part.subarray(part.length - HEAR);
+  sound.copyWithin(0, part.length); sound.set(part, HEAR - part.length);
+  if (part.some((v) => Math.abs(v) > 1e-4)) { heardAt = performance.now(); fresh = true; }
+}
+function strengths() { // how strong each pitch is, by the usual fast Fourier way
+  const re = new Float32Array(HEAR), im = new Float32Array(HEAR);
+  for (let i = 0, j = 0; i < HEAR; i++) {
+    re[j] = sound[i] * (.5 - .5 * Math.cos(TAU * i / HEAR));
+    let bit = HEAR >> 1; for (; j & bit; bit >>= 1) j ^= bit; j |= bit;
+  }
+  for (let size = 2; size <= HEAR; size *= 2) for (let m = 0; m < size / 2; m++) {
+    const c = Math.cos(TAU * m / size), s = -Math.sin(TAU * m / size);
+    for (let a = m; a < HEAR; a += size) {
+      const b = a + size / 2, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c;
+      re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y;
+    }
+  }
+  return Array.from(levels, (_, i) => {
+    let most = 0; const from = Math.round(pitch(i) * HEAR / rate), to = Math.max(from + 1, Math.round(pitch(i + 1) * HEAR / rate));
+    for (let b = from; b < to && b < HEAR / 2; b++) most = Math.max(most, Math.hypot(re[b], im[b]));
+    return most * Math.sqrt(pitch(i)); // high notes are always fainter, so this evens them out
+  });
+}
+let want = new Float32Array(BANDS), usual = new Float32Array(BANDS);
+function dance(now, dt) {
+  if (season !== "music") return;
+  const deaf = now - heardAt > 1500;
+  if (still) want.fill(.35);
+  else if (!playing) want.fill(0);
+  else if (deaf) { // it can't hear, so it pretends. Asking again helps when the sound has moved to other headphones
+    want = want.map((_, i) => Math.max(.08, (i < 12 ? .95 * Math.exp(-(now % 520) / 170) : .6 * Math.exp(-((now + 260) % 520) / 120)) * (.55 + .45 * Math.sin(now / 300 + i * 1.9)) + .16 * Math.sin(now / 171 - i * 1.3)));
+    if (now - askedAt > 10e3) listen();
+  } else if (fresh) {
+    fresh = false; const all = strengths(), top = Math.max(...all);
+    loud = Math.max(top, loud * .995); // quiet songs dance as much as loud ones
+    want = want.map((_, i) => { // what just got louder jumps, and what only goes on settles down
+      const now = Math.max(0, 1 + Math.log10(all[i] / loud + 1e-9) / 1.6), was = usual[i]; usual[i] += (now - was) * .05;
+      return Math.max(0, Math.min(1, now * .5 + (now - was) * 1.8));
+    });
+  }
+  for (let i = 0; i < BANDS; i++) levels[i] += (want[i] - levels[i]) * (still ? 1 : 1 - Math.exp(-dt * (want[i] > levels[i] ? 45 : 11))); // up at once, down a little slower
+}
+function listen() { // only while the wave is showing and something plays
+  const on = season === "music" && playing && !still && !document.hidden;
+  if (!on && !askedAt) return;
+  askedAt = on ? performance.now() : 0; ears?.getTracks().forEach((t) => t.stop()); ears = null;
+  window.notch?.listen(on);
+}
+async function hear() { // Windows and Mac: the app calls this when it's allowed to
+  const got = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch((e) => { throw Error(`${e.name}: ${e.message}`); });
+  got.getVideoTracks().forEach((t) => t.stop());
+  if (!askedAt) return got.getTracks().forEach((t) => t.stop());
+  ears = got;
+  const parts = new MediaStreamTrackProcessor({ track: got.getAudioTracks()[0] }).readable.getReader();
+  for (let p; !(p = await parts.read()).done;) { const v = new Float32Array(p.value.numberOfFrames); p.value.copyTo(v, { planeIndex: 0, format: "f32-planar" }); onSound(v, p.value.sampleRate); p.value.close(); }
+}
+window.notch?.onSound((b) => onSound(Float32Array.from(new Int16Array(b.slice().buffer), (v) => v / 32768), 24000));
+document.addEventListener("visibilitychange", listen);
 
 // ---- the cat
 const kitty = createNotchCat({ still, min: 40, max: W - 85, gap: [W / 2 - 115, W / 2 + 115] });
@@ -392,6 +526,7 @@ const kitty = createNotchCat({ still, min: 40, max: W - 85, gap: [W / 2 - 115, W
 function onMusic(m) {
   $("music").hidden = !m; $("song").hidden = !m?.playing;
   kitty.setMusic(Boolean(m), Boolean(m?.playing));
+  if (playing !== Boolean(m?.playing)) { playing = !playing; listen(); }
   if (!m) return;
   $("song").textContent = "\u266a " + m.title;
   $("title").textContent = m.title;
@@ -608,10 +743,9 @@ function drawHit(now, h) {
   ctx.globalAlpha = 1; ctx.textAlign = "start";
 }
 
-// ponytail: 30 redraws a second is smooth enough here and easier on the battery
 let last = 0;
 function frame(now) {
-  if (!slide && now - last > (act ? 12 : open ? 32 : 48)) { // calmer while small
+  if (!slide) {
     const dt = Math.min(.05, (now - last) / 1000);
     last = now;
     const h = box.offsetHeight, grown = (h - BAR) / (OPEN_H - BAR);
@@ -619,9 +753,10 @@ function frame(now) {
     ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, W, OPEN_H);
     const jolt = act && !still ? Math.exp(-Math.max(0, now - act.at) / 110) * (now > act.at) : 0;
     if (jolt > .01) { ctx.translate(W / 2, h / 2); ctx.scale(1 + jolt * .1, 1 + jolt * .1); ctx.translate(-W / 2, -h / 2 + Math.sin(now / 18) * 4 * jolt); }
-    scene(t, h, k); kitty.update(now); kitty.draw(ctx, h, k, season, now / 1000); snowStep(dt, h, k, now); drawSnow(k); rainStep(dt, h, k); drawRain(); drawHit(now, h);
+    dance(now, dt); scene(t, h, k); kitty.update(now); kitty.draw(ctx, h, k, season, now / 1000); snowStep(dt, h, k, now); drawSnow(k); rainStep(dt, h, k); drawRain(); drawHit(now, h);
   }
-  requestAnimationFrame(frame);
+  // Calmer while small, and asleep in between, or a fast screen wakes it 144 times a second for nothing.
+  if (act) requestAnimationFrame(frame); else setTimeout(requestAnimationFrame, open && (mouseIn || !pinned) ? 28 : 44, frame);
 }
 addEventListener("resize", () => { if (!slide) { place(false); reach(); } }); // the window reaches full size just after loading
 let saved = null; // starts at the top, then remembers where you left it
@@ -629,6 +764,7 @@ try { saved = JSON.parse(localStorage.getItem("spot")); } catch {}
 setSeason(q.get("season"));
 if (Array.isArray(saved) && ["top", "right", "bottom", "left"].includes(saved[0]) && saved[1] >= 0 && saved[1] <= 1) setSpot(saved[0], saved[1] * (/left|right/.test(saved[0]) ? B : FW));
 else setSpot(q.get("edge") === "bottom" ? "bottom" : "top", (Number(q.get("middle")) || innerWidth / 2) - L); // the middle of the screen, where the clock is
+if (pinned) setOpen(true);
 tick(); requestAnimationFrame(frame);
 </script>
 </html>

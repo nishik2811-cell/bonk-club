@@ -21,7 +21,7 @@ export function FriendRows({ friends, rings = {}, ties = {} }: { friends: Friend
   return (
     <ul className="friends"><More>{friends.map((f) => (
       <li key={f.id}>
-        <Link href={`/u/${f.username}`}><Face name={f.name} picture={f.picture} ring={rings[f.id]} /><span><b>{f.name}</b><small className={f.doing === "studying" ? "live" : undefined}>{f.doing ? doingNow(f) : howToday(f.today)}{f.streak > 0 && ` · ${f.streak}-day streak`}</small></span></Link>
+        <Link href={`/u/${f.username}`}><Face name={f.name} picture={f.picture} ring={rings[f.id]} /><span><b>{f.name}</b><small className={f.doing === "studying" || f.doing === "active" ? "live" : undefined}>{f.doing ? doingNow(f) : howToday(f.today)}{f.streak > 0 && ` · ${f.streak}-day streak`}</small></span></Link>
         {(ties[f.id] ?? "friend") === "friend" ? <HitButtons id={f.id} name={f.name} cant={f.cant} /> : <TieButton id={f.id} name={f.name} link={ties[f.id]} />}
       </li>
     ))}</More></ul>
