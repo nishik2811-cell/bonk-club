@@ -155,9 +155,11 @@ function setOpen(v) {
 }
 // Only real movement counts. Just after starting, the desktop can report an old mouse position that
 // isn't true any more, so "the mouse is here" on its own must never open it.
-let waiting = false;
+// Worked out from where it was, because on Windows the browser's own movementX can stay 0.
+let waiting = false, was = null, moved = 0;
+addEventListener("pointermove", (e) => { moved = was ? Math.abs(e.clientX - was[0]) + Math.abs(e.clientY - was[1]) : 0; was = [e.clientX, e.clientY]; }, true);
 box.addEventListener("pointermove", (e) => {
-  if (!autoHover || slide || (!e.movementX && !e.movementY)) return;
+  if (!autoHover || slide || !moved) return;
   mouseIn = true;
   if (open) return clearTimeout(hoverTimer);
   if (waiting || press) return;
@@ -419,7 +421,7 @@ addEventListener("pointermove", (e) => {
   else if (slide) dragTo(e.clientX, e.clientY);
 });
 box.addEventListener("pointermove", (e) => {
-  if (!slide) kitty.pointer(...at(e), box.offsetHeight, Math.abs(e.movementX) + Math.abs(e.movementY));
+  if (!slide) kitty.pointer(...at(e), box.offsetHeight, moved);
 });
 box.addEventListener("pointerleave", () => kitty.leave());
 box.addEventListener("pointerdown", (e) => {

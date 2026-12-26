@@ -28,7 +28,7 @@ module.exports = async (win, dir, seasons) => {
     await note(); await js("kitty.setIdle(false)");
     for (const edge of ["bottom", "top"]) {
       await js(`setSpot("${edge}", ${mid[0]} - L); setSeason("winter")`); await move(mid); await say(edge + " away:"); assert.equal(await js("open"), false, "it should wait for the mouse");
-      const small = await at("#notch"); await move(...line(mid, small)); await say(edge + " over it:"); assert.equal(await js("open"), true, "the real mouse should open it");
+      const small = await at("#notch"); await move(...line(mid, small), ...[4, 9, 15, 22].map((n) => [small[0] + n, small[1]])); await say(edge + " over it:"); assert.equal(await js("open"), true, "the real mouse should open it");
       const button = await at("#season"); await move(...line(small, button), [...button, true]); await say(edge + " clicked:"); assert.equal(await js("season"), "autumn", "a real click should change the season");
       await move(...line(button, mid)); await say(edge + " left:"); assert.equal(await js("open"), false, "it should close when the real mouse leaves");
     }
