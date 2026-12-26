@@ -29,7 +29,7 @@ export default function Notch() {
           <li>Press <b>Connect</b> in the notch, and <b>Allow</b> in your browser.</li>
           <li>Drag it to any edge of your screen. On Windows and Mac it starts at the bottom.</li>
           <li>The small cat by your clock has a menu to hide or show it, open it when you log in, or quit.</li>
-          <li>Play a song in your browser or a music app, and it shows up with its buttons. If it doesn&apos;t, try playing it in your browser.</li>
+          <li>Play a song in your browser or a music app, and it shows up with its buttons. If it doesn&apos;t, update that app, or play it in your browser.</li>
         </ul>
         <p><Link href="/">Back to {APP}</Link></p>
       </div>
