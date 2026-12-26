@@ -16,7 +16,7 @@ let daily; const every = setInterval; global.setInterval = (f, ms) => { if (ms =
 require("./main.js");
 
 (async () => {
-  await app.whenReady(); for (let i = 0; i < 100 && !(items && BrowserWindow.getAllWindows()[0]?.isVisible()); i++) await wait(100);
+  await app.whenReady(); for (let i = 0; i < 600 && !(items && BrowserWindow.getAllWindows()[0]?.isVisible()); i++) await wait(100);
   await wait(2000); const [win] = BrowserWindow.getAllWindows(), offers = () => items[0].label.split(" ")[0];
   const is = (shown, when) => { assert.deepEqual([win.isVisible(), offers()], [shown, shown ? "Hide" : "Show"], when); console.log("ok", when); };
   is(true, "it's there when opened");

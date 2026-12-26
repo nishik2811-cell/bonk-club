@@ -12,7 +12,7 @@ const chrome = { win32: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.
   const browser = spawn(chrome, [`--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic", "--autoplay-policy=no-user-gesture-required", "--window-size=700,400", process.env.PAGE || "file://" + path.join(__dirname, "test-music.html").replaceAll("\\", "/").replace(/^(?=\w:)/, "/")], { stdio: "ignore" });
   if (keep) { await wait(keep * 1000); browser.kill(); return process.exit(0); }
   let now; const seen = [], music = require("./music.js")((m) => { now = m; seen.push(m); console.log(JSON.stringify(m)); });
-  const until = async (what, check) => { for (let i = 0; i < (seen.length ? 150 : 600); i++) { if (now !== undefined && check(now)) return; await wait(100); } assert.fail(`${what}: ${JSON.stringify(seen)}`); };
+  const until = async (what, check) => { for (let i = 0, most = seen.length ? 150 : 600; i < most; i++) { if (now !== undefined && check(now)) return; await wait(100); } assert.fail(`${what}: ${JSON.stringify(seen)}`); };
   let bad = 0;
   try {
     await until("it should see the song", (m) => m?.title === "Café del Mar ♫" && m.artist === "Tester" && m.playing);

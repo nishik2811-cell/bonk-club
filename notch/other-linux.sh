@@ -6,7 +6,7 @@ else pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xwininfo dbus python
 useradd -m friend; cp -r /notch /home/friend/notch; chown -R friend /home/friend; . /etc/os-release
 cat > /desk <<'D'
 #!/bin/bash
-Xvfb :7 -screen 0 1280x800x24 >/dev/null 2>&1 & X=$!; sleep 2; DISPLAY=:7 dbus-run-session -- "$@"; code=$?; kill $X; exit $code
+Xvfb :7 -screen 0 1280x800x24 >/dev/null 2>&1 & X=$!; sleep 2; DISPLAY=:7 dbus-run-session -- "$@"; code=$?; kill $X; wait $X 2>/dev/null; exit $code
 D
 chmod +x /desk; echo "$PRETTY_NAME"
 su friend -c 'cd ~/notch && chmod +x dist/Bonk-Club.AppImage && mkdir -p shots
