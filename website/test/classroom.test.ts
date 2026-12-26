@@ -94,3 +94,9 @@ test("homework can be hidden here, and stays hidden after the next check", async
   await q("insert into homework (user_id, course_id, id, course, title, due_at) values ($1, '7', '1', 'DBMS', 'Sheet 1', now()) on conflict (user_id, course_id, id) do update set title = excluded.title", [me]); assert.equal((await c.homeworkOf(q, me)).length, 1);
   await c.showWork(q, me); assert.equal((await c.homeworkOf(q, me)).length, 2);
 });
+test("the key for picked Drive files is only taken when Google gave that permission", async () => {
+  const drive = "https://www.googleapis.com/auth/drive.file"; assert.equal(new URL(c.driveUrl("s")).searchParams.get("scope"), drive);
+  reply = () => Response.json({ access_token: "k", expires_in: 3600, scope: drive }); const k = await c.driveKey("code"); assert.equal(k!.value, "k"); assert.ok(k!.until > Date.now() + 50 * 60e3 && k!.until < Date.now() + 60 * 60e3);
+  reply = () => Response.json({ access_token: "k", scope: "openid" }); assert.equal(await c.driveKey("code"), null);
+  reply = () => new Response("", { status: 500 }); await assert.rejects(c.driveKey("code"));
+});

@@ -7,13 +7,14 @@ const NO = { blocked: { message: "@ClassroomApiDisabled The user is not permitte
 createServer((req, res) => {
   const u = new URL(req.url, "http://localhost:4999");
   if (u.pathname === "/auth") {
-    const code = (u.searchParams.get("scope").includes("classroom") ? "class" : "") + String(Math.random()).slice(2); notes.set(code, u.searchParams.get("nonce"));
+    const code = (u.searchParams.get("scope").includes("classroom") ? "class" : u.searchParams.get("scope").includes("drive") ? "drive" : "") + String(Math.random()).slice(2); notes.set(code, u.searchParams.get("nonce"));
     const back = new URL(u.searchParams.get("redirect_uri")); back.searchParams.set("code", code); back.searchParams.set("state", u.searchParams.get("state"));
     return res.writeHead(302, { location: back.href }).end();
   }
   let body = ""; req.on("data", (d) => (body += d)).on("end", () => {
     const json = (o) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
     const form = new URLSearchParams(body), at = (days) => { const d = new Date(Date.now() + days * 864e5); return { dueDate: { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }, dueTime: { hours: 18, minutes: 29 } }; };
+    if (form.get("code")?.startsWith("drive")) return json({ access_token: "tok", expires_in: 3599, scope: "https://www.googleapis.com/auth/drive.file" });
     if (form.get("code")?.startsWith("class") || form.get("grant_type") === "refresh_token") return json({ access_token: "a", refresh_token: form.has("code") ? "r" : undefined, scope: "https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.student-submissions.me.readonly https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly https://www.googleapis.com/auth/classroom.announcements.readonly" });
     if (u.pathname === "/revoke") return json({});
     if (u.pathname === "/say") { no = u.searchParams.get("no") ?? ""; return json({ no }); }

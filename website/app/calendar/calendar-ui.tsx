@@ -45,9 +45,9 @@ export function ExamList({ exams }: { exams: (Exam & { when: string })[] }) {
 // Everything the planner needs to know about someone's exams, asked in one go.
 export function ExamPlanForm({ exams, start }: { exams: Exam[]; start?: { level?: string; days?: number; minutes?: number } }) {
   const [state, act, busy] = useActionState(makeExamPlan, undefined), [rows, set] = useState<{ n: number; exam?: Exam }[]>(exams.length ? exams.map((exam, n) => ({ n, exam })) : [{ n: 0 }]);
-  const files = useLectures(), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY;
+  const files = useLectures("exams", (n) => n.length && set((now) => n.map((n) => ({ n, exam: now.find((r) => r.n === n)?.exam })))), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY;
   return (
-    <form className="goal-form" onSubmit={submit(act)}>
+    <form className="goal-form" data-lectures="exams" onSubmit={submit(act)}>
       <label><span>What are you studying?</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="BTech CSE, 3rd semester" autoComplete="off" /></label>
       {rows.map(({ n, exam }, i) => (
         <section className="exam" key={n} aria-label={`Exam ${i + 1}`}>

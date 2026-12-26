@@ -10,9 +10,9 @@ import type { Said } from "@/lib/plan-chat";
 
 export type Start = { goal: string; level?: string; span: number; days?: number; minutes?: number };
 export function PlanForm({ start }: { start?: Start }) {
-  const files = useLectures(), [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY, span = start?.span ?? 28, inDays = span % 7 > 0 && span < 60;
+  const files = useLectures("plan"), [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY, span = start?.span ?? 28, inDays = span % 7 > 0 && span < 60;
   return (
-    <form className="goal-form" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
+    <form className="goal-form" data-lectures="plan" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
       <label><span>What do you want to get done?</span><input name="goal" required minLength={3} maxLength={200} defaultValue={start?.goal} placeholder="Finals in physics, chemistry and maths" autoComplete="off" /></label>
       <label><span>Where are you now? (optional)</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="Halfway through the physics book" autoComplete="off" /></label>
       <LectureBox files={files} />
@@ -36,7 +36,7 @@ export function Waiting({ children }: { children: React.ReactNode }) {
 // Tell the planner what to change. "first" is what it says before anything has been said.
 export function Chat({ plan, first, said, busy, hint }: { plan: string; first: string; said: Said[]; busy: boolean; hint: string }) {
   const [state, act, sending] = useActionState(talk, undefined), [all, add] = useOptimistic(said, (now, text: string) => [...now, { mine: true, text }]), [typed, type] = useState("");
-  const files = useLectures(), ready = !(busy || sending) && !files.reading && Boolean(typed.trim() || files.list.length);
+  const files = useLectures("chat"), ready = !(busy || sending) && !files.reading && Boolean(typed.trim() || files.list.length);
   const log = useRef<HTMLDivElement>(null), router = useRouter(), thinking = busy || sending, lost = !thinking && said.at(-1)?.mine;
   useEffect(() => { if (!busy) return; const t = setInterval(() => router.refresh(), 2000); return () => clearInterval(t); }, [busy]);
   useEffect(() => { log.current!.scrollTop = log.current!.scrollHeight; }, [all.length, thinking]);
@@ -51,7 +51,7 @@ export function Chat({ plan, first, said, busy, hint }: { plan: string; first: s
         {lost && <p>That took too long. Send it again.</p>}
       </div>
       {files.chosen}{files.classes}
-      <form onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <form data-lectures="chat" onSubmit={(e) => { e.preventDefault(); send(); }}>
         {files.button("+")}{files.classroom("Classroom")}
         <textarea name="text" rows={1} maxLength={2000} aria-label="Tell the planner what to change" placeholder={hint} value={typed} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
         <button disabled={!ready}>Send</button>

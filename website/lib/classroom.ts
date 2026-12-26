@@ -33,6 +33,14 @@ export function unseal(sealed: string) {
 // ---- talking to Google
 export const classroomUrl = (state: string) => `${place("https://accounts.google.com/o/oauth2/v2/auth", process.env.TEST_GOOGLE_AUTH_URL)}?` +
   new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(), response_type: "code", scope: [...SCOPES, ...Object.values(POSTED).map(([, s]) => s)].join(" "), state, access_type: "offline", prompt: "consent select_account" });
+// Only the files someone picks from their Drive. No key to keep: this one stops working after an hour, and goes to their browser.
+const DRIVE = "https://www.googleapis.com/auth/drive.file";
+export const driveUrl = (state: string) => `${place("https://accounts.google.com/o/oauth2/v2/auth", process.env.TEST_GOOGLE_AUTH_URL)}?` +
+  new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(), response_type: "code", scope: DRIVE, state, prompt: "select_account" });
+export async function driveKey(code: string) {
+  const t = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri() });
+  return (t.scope ?? "").split(" ").includes(DRIVE) ? { value: t.access_token, until: Date.now() + ((t.expires_in ?? 3600) - 120) * 1000 } : null;
+}
 class Expired extends Error {}
 class Refused extends Error { why: Trouble; constructor(message: string, why: Trouble) { super(message); this.why = why; } }
 // Google says why in one of two places: a reason of its own, or a word with an @ in front of the message.
@@ -45,7 +53,7 @@ async function token(ask: Record<string, string>) {
   const r = await fetch(place("https://oauth2.googleapis.com/token", process.env.TEST_GOOGLE_TOKEN_URL), { method: "POST", signal: AbortSignal.timeout(10e3), body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, ...ask }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw j?.error === "invalid_grant" ? new Expired() : new Error(`Google answered ${r.status}`);
-  return j as { access_token: string; refresh_token?: string; scope?: string };
+  return j as { access_token: string; refresh_token?: string; scope?: string; expires_in?: number };
 }
 async function pages(path: string, ask: Record<string, string>, list: string, access: string) {
   const all: any[] = [];
