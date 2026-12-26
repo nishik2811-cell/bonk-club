@@ -11,7 +11,7 @@ module.exports = (show) => {
   const mac = process.platform === "darwin";
   const [program, args] = mac ? ["/usr/bin/osascript", ["-l", "JavaScript", path.join(__dirname, "music-mac.js")]]
     : process.platform === "win32" ? powershell("music.ps1") : ["python3", [path.join(__dirname, "music.py")]];
-  const helper = spawn(program, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+  const helper = spawn(program, args, { stdio: ["pipe", "pipe", process.env.CI ? "inherit" : "ignore"], windowsHide: true });
   helper.on("error", (e) => console.error("no music controls:", e.message));
   helper.stdin.on("error", () => {});
   readline.createInterface({ input: helper.stdout }).on("line", (l) => show(JSON.parse(l)));

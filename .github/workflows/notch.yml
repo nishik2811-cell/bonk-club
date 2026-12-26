@@ -46,6 +46,7 @@ jobs:
       - name: Try the all-Linux file and the notch on Fedora and Arch
         if: runner.os == 'Linux'
         run: |
+          npx electron --version # fetches it, for the self-test
           for os in fedora archlinux; do docker run --rm --privileged --shm-size=1g -v "$PWD:/notch" $os:latest bash /notch/other-linux.sh > $os.log 2>&1 & done
           for job in $(jobs -p); do wait $job || bad=1; done
           for os in fedora archlinux; do echo "== $os"; tail -60 $os.log; done; [ -z "$bad" ]
