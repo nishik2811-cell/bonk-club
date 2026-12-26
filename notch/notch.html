@@ -428,11 +428,10 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
     }
     for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
   } else if (season === "music") {
-    // One sound wave on each side of the time and the buttons; while small only the left one, as the right has the song's name. The deep notes are in the middle, so each beat kicks it up there.
-    const half = 42 + Math.max(100, $("keys").offsetWidth / 2 - 30) * k, mid = h * (.5 + .24 * k);
-    for (const [a, b, up, seen] of [[14, W / 2 - half, h * (.47 + .06 * k), 1], [W / 2 + half, W - 14, h * .24, k]]) {
-      if (!seen) continue;
-      ctx.globalAlpha = seen;
+    // One sound wave on each side of the time and the buttons, only where there are no words. The deep notes are in the middle, so each beat kicks it up there.
+    ctx.font = "600 12px 'Inter Tight', Inter, system-ui, sans-serif";
+    const words = $("song").hidden ? 0 : Math.min(W / 2 - 216, ctx.measureText($("song").textContent).width), half = 42 + Math.max(100, $("keys").offsetWidth / 2 - 30) * k, mid = h * (.5 + .24 * k);
+    for (const [a, b, up] of [[14, W / 2 - half, h * (.47 + .06 * k)], [W / 2 + half, W - 14 - (1 - k) * (150 + words), h * (.47 - .23 * k)]]) {
       const n = Math.round((b - a) / 5), step = (b - a) / n, down = Math.min(up, h - mid - 3), across = ctx.createLinearGradient(a, 0, b, 0);
       ["#8fb4ff00", "#a9a4ff", "#d9a0f5", "#ffb3c7", "#ffd3a8", "#ffb3c7", "#d9a0f5", "#a9a4ff", "#8fb4ff00"].forEach((c, i) => across.addColorStop(i / 8, c));
       ctx.fillStyle = across; ctx.shadowColor = "#d9a0f5"; ctx.shadowBlur = 6 + 10 * levels[1]; ctx.beginPath();
@@ -443,7 +442,6 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
       }
       ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#fff8f0"; ctx.beginPath(); ctx.ellipse((a + b) / 2, mid, (b - a) / 2, 1.1, 0, 0, TAU); ctx.fill();
     }
-    ctx.globalAlpha = 1;
   } else {
     const size = .55 + .45 * k, sway = (f) => f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, topOf = (f) => h - (3 + f.tall * (7 + 21 * k));
     if (grass.of !== flowers || grass.h !== h) { // the ground and stems only change while it opens or closes
