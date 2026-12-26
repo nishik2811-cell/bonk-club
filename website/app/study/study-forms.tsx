@@ -6,11 +6,24 @@ import type { Lengths } from "@/lib/timer";
 export function StartForm({ goals, minutes, subjects, topic }: { goals: { id: string; title: string }[]; minutes: number; subjects: string[]; topic?: string }) {
   const [state, act, busy] = useActionState(startRound, undefined);
   return (
-    <form action={act}>
+    <form action={act} id="start">
       {goals.length > 1 ? <fieldset><legend>Which goal?</legend><div className="choices">{goals.map((g, i) => <label key={g.id}><input type="radio" name="goal" value={g.id} defaultChecked={!i} /><span>{g.title}</span></label>)}</div></fieldset>
         : <input type="hidden" name="goal" value={goals[0].id} />}
       <label><span>What are you studying? (optional)</span><input name="subject" maxLength={40} placeholder="Physics" defaultValue={topic} key={topic} list="subjects" autoComplete="off" /></label>
       <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
+      {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      <button disabled={busy}>{busy ? "Starting…" : `Start ${minutes} minutes`}</button>
+    </form>
+  );
+}
+// With no study goal yet: name one, and the first round starts with it.
+export function FirstForm({ minutes }: { minutes: number }) {
+  const [state, act, busy] = useActionState(startRound, undefined);
+  return (
+    <form action={act} id="start">
+      <label><span>What are you studying?</span><input name="title" maxLength={60} required placeholder="Physics" autoComplete="off" /></label>
+      <div className="length"><label><input name="hours" type="number" inputMode="decimal" min={0.5} max={16} step={0.5} required defaultValue={2} /><span>hours a day</span></label></div>
+      <small>This becomes a daily goal your friends can see. Change it any time on Goals.</small>
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
       <button disabled={busy}>{busy ? "Starting…" : `Start ${minutes} minutes`}</button>
     </form>

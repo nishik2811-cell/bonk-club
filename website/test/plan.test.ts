@@ -31,7 +31,7 @@ test("a missed day is shared over the days left, and past days keep their time",
   await target(u, 0); await study(u, 0, 95);
   assert.equal(await target(u, 2), 105, "day 1 was missed: 13 topics over 12 days");
   assert.equal((await g.dayItems(q, u, D(1)))[0].target_minutes, 95);
-  assert.equal(p.paceText(await plan(u, 2), D(2)), "You're 1h 35m behind, so each day is now 1h 45m instead of 1h 35m.");
+  assert.equal(p.paceText(await plan(u, 2), D(2)), "You're 1h\u00a035\u00a0min behind, so each day is now 1h\u00a045\u00a0min instead of 1h\u00a035\u00a0min.");
   await study(u, 1, 95, 2); // filled in late, which is allowed until the day ends
   assert.equal(await target(u, 2), 95);
 });

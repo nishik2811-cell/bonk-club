@@ -19,9 +19,10 @@ export function Cursor() {
     const look = (target: Element, now: number) => {
       const typing = Boolean(target.closest("input:not([type=radio]):not([type=checkbox])"));
       root.classList.toggle("typing", typing);
-      box.classList.toggle("dark", Boolean(target.closest("button:not(.plain, .row, .small, .google)"))); // those turn orange themselves
+      const solid = Boolean(target.closest("button:not(.plain, .row, .small, .google), .button:not(.small)")); // orange themselves, with words of their own
+      box.classList.toggle("dark", solid);
       box.classList.toggle("light", Boolean(target.closest(".on-art, .stop button, .boot")));
-      const next = typing ? "" : target.closest<HTMLElement>("[data-cursor]")?.dataset.cursor ?? "";
+      const next = typing || solid ? "" : target.closest<HTMLElement>("[data-cursor]")?.dataset.cursor ?? "";
       if (next === words) return;
       words = next; flickered = 0;
       locks = [...words].map(() => now + HOLD + Math.random() * SETTLE);

@@ -10,7 +10,7 @@ import week from "./art/week.jpg";
 // "top" is the part to keep in view in the strip at the top of the page.
 const by = (title: string) => `${title}, Henri-Edmond Cross`;
 export const PLACES = {
-  study: { name: "Study", href: "/study", src: cloud, top: "50% 38%", by: by("The Pink Cloud") },
+  study: { name: "Study", href: "/study", src: cloud, top: "50% 14%", by: by("The Pink Cloud") },
   today: { name: "Today", href: "/today", src: today, top: "50% 45%", by: by("Sunset over the Sea") },
   week: { name: "Week", href: "/week", src: week, top: "50% 55%", by: by("The Beach at Saint-Clair") },
   goals: { name: "Goals", href: "/goals", src: goals, top: "50% 40%", by: by("Around My House") },

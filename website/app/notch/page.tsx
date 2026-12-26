@@ -11,8 +11,8 @@ export default function Notch() {
     <Door>
       <div className="terms">
         <h1>The notch</h1>
-        <p>Your study timer and a cat, always on your screen. It shares one timer with the site, and it shows up when a round starts.</p>
-        <div className="downloads"><a className="button" href={FILES + ".exe"}>Windows</a><a className="button" href={FILES + ".dmg"}>Mac</a><a className="button" href={FILES + ".deb"}>Ubuntu</a></div>
+        <p>Your study timer and a cat, always on your screen. It shares one timer with the site, and shows the song you&apos;re playing.</p>
+        <div className="downloads"><a className="button" href={FILES + ".exe"}>Windows</a><a className="button" href={FILES + ".dmg"}>Mac</a><a className="button" href={FILES + ".deb"}>Ubuntu</a><a className="button" href={FILES + ".AppImage"}>Other Linux</a></div>
         <p className="quiet">About 100 MB, or 220 MB for Mac. It works without the notch too: this is only if you want it.</p>
 
         <h2>Opening it the first time</h2>
@@ -21,14 +21,15 @@ export default function Notch() {
           <li><b>Windows:</b> open the file. If a blue box shows up, press <b>More info</b>, then <b>Run anyway</b>.</li>
           <li><b>Mac:</b> open the file and drag Bonk Club to Applications. Open it once, then go to <b>System Settings → Privacy &amp; Security</b>, scroll down and press <b>Open Anyway</b>.</li>
           <li><b>Ubuntu:</b> double-click the file and press <b>Install</b>.</li>
+          <li><b>Other Linux</b> (Fedora, Arch and so on): right-click the file, open <b>Properties</b>, allow it to run as a program, then double-click it.</li>
         </ul>
 
         <h2>Then</h2>
         <ul>
           <li>Press <b>Connect</b> in the notch, and <b>Allow</b> in your browser.</li>
           <li>Drag it to any edge of your screen. On Windows and Mac it starts at the bottom.</li>
-          <li>The small cat by your clock has a menu to show it, open it when you log in, or quit.</li>
-          <li>Song controls only work on Ubuntu for now.</li>
+          <li>The small cat by your clock has a menu to hide or show it, open it when you log in, or quit.</li>
+          <li>Play a song in your browser or a music app, and it shows up with its buttons. If it doesn&apos;t, try playing it in your browser.</li>
         </ul>
         <p><Link href="/">Back to {APP}</Link></p>
       </div>

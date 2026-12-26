@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useTransition } from "react";
 import { FanClock, leftOf, type Run } from "./fan-clock";
 import { control } from "./study-actions";
@@ -21,7 +21,7 @@ function chime(up: boolean) {
 }
 
 export function ClockPanel({ timer, now, signedIn, notch }: { timer: Timer | null; now: number; signedIn: boolean; notch: boolean }) {
-  const router = useRouter(), [busy, go] = useTransition();
+  const router = useRouter(), here = usePathname(), [busy, go] = useTransition();
   const run = useMemo<Run | null>(() => (timer ? { state: timer.state, endsAt: timer.endsAt, length: timer.length, ahead: now - Date.now() } : null), [timer, now]);
 
   useEffect(() => { // when a round or break runs out, ask the server where we are now
@@ -62,7 +62,7 @@ export function ClockPanel({ timer, now, signedIn, notch }: { timer: Timer | nul
       <FanClock run={run} />
       {signedIn && (
         <div className="run" aria-live="polite">
-          {timer ? <p className="tag">{says}</p> : <Link className="button" href="/study">Start studying</Link>}
+          {timer ? <p className="tag">{says}</p> : here === "/study" ? <button form="start">Start studying</button> : <Link className="button" href="/study">Start studying</Link>}
           {timer && <div className="buttons">
             {timer.state === "studying" && <button disabled={busy} onClick={() => press("pause")}>Pause</button>}
             {timer.state === "paused" && <button disabled={busy} onClick={() => press("resume")}>Carry on</button>}

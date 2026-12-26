@@ -347,7 +347,7 @@ dialog::backdrop { background: #1a0902b3; }
 .chips nav { gap: 14px; flex: none; flex-wrap: wrap; justify-content: start; }
 .chips + h2 { margin-top: 28px; }
 .board { list-style: none; padding: 0; }
-.board li { display: grid; grid-template-columns: 22px minmax(80px, 1.1fr) 2fr 74px; align-items: center; gap: 4px 14px; padding: 12px 0; }
+.board li { display: grid; grid-template-columns: 22px minmax(80px, 1.1fr) 2fr 92px; align-items: center; gap: 4px 14px; padding: 12px 0; }
 .board i { font-style: normal; color: var(--soft); font-variant-numeric: tabular-nums; }
 .board b { font-weight: 600; overflow-wrap: anywhere; } .board a { text-decoration: none; } .board a:hover { text-decoration: underline; }
 .board strong { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
