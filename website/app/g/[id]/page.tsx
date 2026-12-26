@@ -4,12 +4,13 @@ import { FriendRows } from "../../friends/friends-ui";
 import { Hero } from "../../hero";
 import { Race } from "../../week/charts";
 import { WeekTable } from "../../week/table";
+import { Years } from "../../year";
 import { ChangeGroup, Leave } from "../group-ui";
 import { Ranking } from "../ranking";
 import { dayFor, minutesText, weekday } from "@/lib/days";
 import { query } from "@/lib/db";
 import { peopleNow } from "@/lib/friends";
-import { daysThisWeek, groupFor, groupProgress, groupStats, MOST_PEOPLE, rankThem } from "@/lib/groups";
+import { daysThisWeek, groupFor, groupProgress, groupStats, groupYear, MOST_PEOPLE, rankThem } from "@/lib/groups";
 import { me } from "@/lib/session";
 import { RANGES } from "@/lib/stats";
 
@@ -22,7 +23,7 @@ export default async function StudyGroup({ params, searchParams }: { params: Pro
   const group = /^\d{1,18}$/.test(id) ? await groupFor(query, person.id, id) : null;
   if (!group) notFound(); // the same answer whether it isn't there or isn't yours
   const zone = person.time_zone, joined = group.people.filter((p) => p.joined), waiting = group.people.filter((p) => !p.joined), ids = joined.map((p) => p.id);
-  const [now, everyone, s, week, [{ hides }], friends] = await Promise.all([peopleNow(query, person.id, ids, zone), groupProgress(query, person.id, ids, zone), groupStats(query, person.id, ids, zone, range), groupStats(query, person.id, ids, zone, daysThisWeek(zone)),
+  const [now, everyone, s, week, years, [{ hides }], friends] = await Promise.all([peopleNow(query, person.id, ids, zone), groupProgress(query, person.id, ids, zone), groupStats(query, person.id, ids, zone, range), groupStats(query, person.id, ids, zone, daysThisWeek(zone)), groupYear(query, person.id, ids, zone),
     query<{ hides: boolean }>("select sees = 'me' as hides from users where id = $1", [person.id]),
     group.runs ? query<{ id: string; name: string; username: string }>("select u.id::text, u.name, u.username from friends f join users u on u.id = f.friend_id where f.user_id = $1 and not (u.id = any($2::bigint[])) order by u.name, u.id", [person.id, group.people.map((p) => p.id)]) : []]);
   everyone.sort((a, b) => Number(b.id === person.id) - Number(a.id === person.id) || a.name.localeCompare(b.name));
@@ -48,6 +49,7 @@ export default async function StudyGroup({ params, searchParams }: { params: Pro
         <Race me={person.id} people={s.scores.map((p) => ({ id: p.id, name: p.name, values: p.daily }))} days={s.days.map((d) => ({ long: date(d, { weekday: "short", day: "numeric", month: "short" }), short: range === 7 ? date(d, { weekday: "short" }) : date(d, { day: "numeric", month: "short" }) }))} />
         <h2 className="tag soft">Day by day this week</h2>
         <WeekTable people={everyone} me={person.id} now={weekday(dayFor(zone))} />
+        <Years me={person.id} people={everyone} years={years} />
         {group.runs && <ChangeGroup id={group.id} people={group.people.filter((p) => p.id !== person.id)} friends={friends} room={MOST_PEOPLE - group.people.length} />}
         <div className="out"><Leave id={group.id} alone={joined.length === 1} /></div>
       </section>

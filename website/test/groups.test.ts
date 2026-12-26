@@ -112,3 +112,10 @@ test("a group holds eight, and a person ten groups", async () => {
   for (let i = 2; i < gr.MOST_GROUPS; i++) assert.ok(await gr.makeGroup(q, x, "More", []));
   assert.equal(await gr.makeGroup(q, x, "One too many", []), null);
 });
+test("a group's years: everyone's, the same for each of them, without private things", async () => {
+  const { x, y, z, id } = await trio(); await gr.join(q, y, id);
+  const last = async (me: string, ids: string[]) => Object.fromEntries(Object.entries(await gr.groupYear(q, me, ids, "UTC", NOON)).map(([who, s]) => [who, s.at(-1)!.minutes]));
+  assert.deepEqual(await last(x, [x, y]), { [x]: 30, [y]: 30 }); assert.deepEqual(await last(y, [x, y]), { [x]: 30, [y]: 30 });
+  await gr.join(q, z, id); assert.deepEqual(await last(z, [x, y, z]), { [x]: 30, [y]: 30, [z]: 30 }); // y and z aren't friends
+  await q("update users set sees = 'me' where id = $1", [y]); assert.deepEqual(Object.keys(await last(x, [x, y, z])).sort(), [x, z].sort());
+});
