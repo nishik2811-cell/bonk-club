@@ -34,3 +34,12 @@ test("a bad answer is asked for once more, other files aren't sent, and there's 
   assert.match(String(await t.readPhoto(q, u, jpeg, "")), /limit/);
   await q("update timetables set month = '2020-01' where user_id = $1", [u]); assert.equal(typeof (await t.readPhoto(q, u, jpeg, "")), "object");
 });
+test("when the AI is down it says so, and that try isn't counted", async () => {
+  const u = await person(), was = globalThis.fetch, reads = async () => (await q("select reads from timetables where user_id = $1", [u]))[0].reads;
+  try {
+    for (const down of [async () => new Response("no", { status: 503 }), async () => { throw new DOMException("late", "TimeoutError"); }, async () => { throw new TypeError("fetch failed"); }]) {
+      globalThis.fetch = down as any; assert.match(String(await t.readPhoto(q, u, jpeg, "")), /isn't answering/); assert.equal(await reads(), 0);
+    }
+    globalThis.fetch = (async () => new Response("no", { status: 400 })) as any; assert.match(String(await t.readPhoto(q, u, jpeg, "")), /couldn't read/); assert.equal(await reads(), 1);
+  } finally { globalThis.fetch = was; }
+});

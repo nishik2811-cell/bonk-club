@@ -58,6 +58,11 @@ export async function readPhoto(q: Query, me: string, photo: Uint8Array, batch: 
     return await think([{ role: "system", content: RULES }, { role: "user", content: [{ type: "text", text: mine ? `My batch or section: ${mine}` : "Copy this timetable." }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${Buffer.from(photo).toString("base64")}` } }] }], 9000, readClasses);
   } catch (e) {
     console.error("timetable:", e instanceof Error ? e.message : e); // never the request itself, which carries the key and the photo
+    // Not the photo's fault: the AI is down, busy or out of reach. So it doesn't count towards the month either.
+    if (e instanceof Error && (/ answered (429|5\d\d)$/.test(e.message) || e.name === "TimeoutError" || e.message === "fetch failed")) {
+      await q("update timetables set reads = greatest(reads - 1, 0) where user_id = $1 and month = $2", [me, month]);
+      return "The AI that reads pictures isn't answering right now. Your photo is fine: try again in a while, or add your classes yourself.";
+    }
     return "It couldn't read a timetable in that picture. A straight, sharp photo or a screenshot works best.";
   }
 }
