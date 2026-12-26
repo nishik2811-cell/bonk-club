@@ -113,7 +113,9 @@ module.exports = async (win, dir, seasons) => {
     await js(`pickUp(); slide.keep = true; dragTo(${x}, ${y})`); await wait(700); await js("drop()"); await wait(100); await landed(edge);
     await js(`setSeason("${s}"); onMusic(${JSON.stringify(song)})`); await wait(700); await snap(`f-${edge}-rest`);
     await js("setOpen(true)"); await wait(900); await snap(`f-${edge}-open`); await landed(edge);
-    assert(await js(`[...document.querySelectorAll("#keys button, #music button, #title")].every((el) => { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom; })`), edge + ": something is cut off");
+    const cut = () => js(`(() => { const b = box.getBoundingClientRect(), f = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(); return [...document.querySelectorAll("#keys button, #music button, #title")].filter((el) => { const r = el.getBoundingClientRect(); return !(r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom); }).map((el) => (el.id || el.dataset.do) + " " + f(el.getBoundingClientRect()) + " in " + f(b)).join("; "); })()`);
+    for (let i = 0; i < 40 && await cut(); i++) await wait(50); // a slow computer may still be opening it
+    assert.equal(await cut(), "", edge + ": something is cut off");
     await js("onMusic(null); setOpen(false)"); await wait(450);
   }
   await js(`$("update").hidden = true`);

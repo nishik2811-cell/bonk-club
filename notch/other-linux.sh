@@ -9,7 +9,8 @@ cat > /desk <<'D'
 Xvfb :7 -screen 0 1280x800x24 >/dev/null 2>&1 & X=$!; sleep 2; DISPLAY=:7 dbus-run-session -- "$@"; code=$?; kill $X; wait $X 2>/dev/null; exit $code
 D
 chmod +x /desk; echo "$PRETTY_NAME"
+export ID; mkdir -p /notch/shots; chmod 777 /notch/shots; ln -s /notch/shots /shots
 su friend -c 'cd ~/notch && chmod +x dist/Bonk-Club.AppImage && mkdir -p shots
 timeout 90 /desk "$PWD/dist/Bonk-Club.AppImage" --ozone-platform=x11 --password-store=basic --seconds=15 --try-hits > app.log 2>&1; code=$?; grep -v dbus-daemon app.log
 [ $code = 0 ] && grep -q barH app.log && ! grep -E "PAGE ERROR|Uncaught|go over the top bar" app.log && echo "the file opens" || { echo "FAILED to open: $code"; exit 1; }
-timeout 600 /desk node_modules/electron/dist/electron . --no-sandbox --ozone-platform=x11 --shots=shots'
+timeout 600 /desk node_modules/electron/dist/electron . --no-sandbox --ozone-platform=x11 --shots=shots; code=$?; cp shots/f-bottom-open.png /shots/$ID.png; fc-match monospace; fc-match sans-serif; exit $code'
