@@ -58,3 +58,21 @@ jobs:
         with: { name: "${{ runner.os }}-shots", path: notch/shots, if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with: { name: "${{ runner.os }}", path: "notch/dist/Bonk-Club.*", if-no-files-found: error, retention-days: 14 }
+  # A computer of its own, with pretend speakers, so nothing it installs comes near the installers above.
+  hearing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: notch, shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: notch/package-lock.json }
+      - run: npm ci
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # adds the pretend speakers
+      - name: Really hear a sound and move the right part of the wave
+        run: npx electron test-sound.js --need-sound

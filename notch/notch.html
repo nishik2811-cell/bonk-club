@@ -234,7 +234,14 @@ function within(e, a) { // keep all of it on the screen, and on the sides clear 
   return Math.max(w / 2 + (onSide ? BAR + 4 : 8), Math.min((onSide ? B : FW) - w / 2 - 8, a));
 }
 // Only this part of the window exists for the mouse; everything else belongs to what's underneath.
-function reach() { window.notch?.setShape(slide ? { x: 0, y: 0, width: innerWidth, height: innerHeight } : area()); }
+// While it slides it needs the edges it can slide along, and never the middle: once it has covered the whole screen,
+// GNOME goes on losing every click anywhere, long after it is small again.
+const RIM = 90;
+function reach() {
+  const w = innerWidth, h = innerHeight;
+  window.notch?.setShape(slide ? [{ x: 0, y: 0, width: w, height: RIM }, { x: 0, y: B - RIM, width: w, height: h - B + RIM },
+    { x: 0, y: 0, width: L + RIM, height: h }, { x: R - RIM, y: 0, width: w - R + RIM, height: h }] : area());
+}
 
 function setSpot(e, a) {
   edge = e; side = e === "left" || e === "right";
@@ -348,9 +355,8 @@ function setSeason(name) {
     x: Math.random(), y: Math.random(), v: rnd(.6, 1.4), r: rnd(.8, 2.1), p: rnd(0, TAU),
     c: (season === "autumn" ? leaf : petal)[Math.floor(Math.random() * (season === "autumn" ? 5 : 3))],
   }));
-  const blooms = ["#ff8fb8", "#ffd166", "#fff1f6", "#c9a0ff", "#ff6f91", "#8fd8ff"];
   flowers = Array.from({ length: W / 2.6 }, (_, i) => ({
-    x: (i + rnd(-.4, 1.4)) / (W / 2.6), tall: rnd(.25, 1), r: rnd(2.2, 4.2), p: rnd(0, TAU), c: blooms[i % blooms.length],
+    x: (i + rnd(-.4, 1.4)) / (W / 2.6), tall: rnd(.25, 1), r: rnd(2.2, 4.2), p: rnd(0, TAU), c: i % BLOOMS.length,
   })).sort((a, b) => b.tall - a.tall);
   listen();
 }
@@ -358,14 +364,23 @@ $("season").onclick = () => setSeason(NAMES[(NAMES.indexOf(season) + 1) % NAMES.
 
 const disc = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
 const oval = (x, y, rx, ry, c, a = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, a, 0, TAU); ctx.fill(); };
+// Flowers are painted once, in each colour and turned four ways, and then only copied: there are hundreds of petals.
+const BLOOMS = ["#ff8fb8", "#ffd166", "#fff1f6", "#c9a0ff", "#ff6f91", "#8fd8ff"], CELL = 32;
+const grass = document.createElement("canvas"), heads = document.createElement("canvas"); heads.width = CELL * BLOOMS.length; heads.height = CELL * 4;
+{ const c = heads.getContext("2d"), dot = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+  BLOOMS.forEach((color, i) => { for (let turn = 0; turn < 4; turn++) {
+    const x = (i + .5) * CELL, y = (turn + .5) * CELL;
+    for (let p = 0; p < 5; p++) { const a = (p + turn / 4) / 5 * TAU; dot(x + Math.cos(a) * 8, y + Math.sin(a) * 8, 6.6, color); }
+    dot(x, y, 5, color === "#ffd166" ? "#c1440e" : "#ffd166");
+  } }); }
 function leafAt(x, y, s, a, c) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c; ctx.beginPath();
   ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * .9, s, 0); ctx.quadraticCurveTo(0, s * .9, -s, 0); ctx.fill(); ctx.restore();
 }
-function ground(h, tall, color) {
-  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, h);
-  for (let x = 0; x <= W; x += 10) ctx.lineTo(x, h - tall - Math.sin(x / 38) * tall * .35);
-  ctx.lineTo(W, h); ctx.fill();
+function ground(h, tall, color, c = ctx) {
+  c.fillStyle = color; c.beginPath(); c.moveTo(0, h);
+  for (let x = 0; x <= W; x += 10) c.lineTo(x, h - tall - Math.sin(x / 38) * tall * .35);
+  c.lineTo(W, h); c.fill();
 }
 function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
   const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -418,14 +433,16 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
       ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#fff8f0"; ctx.beginPath(); ctx.ellipse((a + b) / 2, mid, (b - a) / 2, 1.1, 0, 0, TAU); ctx.fill();
     }
   } else {
-    ground(h, 2 + 5 * k, "#1f4a2b");
-    const size = .55 + .45 * k;
-    for (const f of flowers) {
-      const x = f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, top = h - (3 + f.tall * (7 + 21 * k)), r = f.r * size;
-      ctx.strokeStyle = "#7fc27a"; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(f.x * W, h); ctx.quadraticCurveTo(f.x * W, (h + top) / 2, x, top); ctx.stroke();
-      for (let i = 0; i < 5; i++) { const a = f.p + i / 5 * TAU; disc(x + Math.cos(a) * r * .8, top + Math.sin(a) * r * .8, r * .66, f.c); }
-      disc(x, top, r * .5, f.c === "#ffd166" ? "#c1440e" : "#ffd166");
+    const size = .55 + .45 * k, sway = (f) => f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, topOf = (f) => h - (3 + f.tall * (7 + 21 * k));
+    if (grass.of !== flowers || grass.h !== h) { // the ground and stems only change while it opens or closes
+      Object.assign(grass, { of: flowers, h, width: W * 2, height: OPEN_H * 2 });
+      const c = grass.getContext("2d"); c.scale(2, 2); ground(h, 2 + 5 * k, "#1f4a2b", c);
+      c.strokeStyle = "#7fc27a"; c.lineWidth = 1.1; c.beginPath();
+      for (const f of flowers) { c.moveTo(f.x * W, h); c.lineTo(f.x * W, topOf(f)); }
+      c.stroke();
     }
+    ctx.drawImage(grass, 0, 0, W, OPEN_H);
+    for (const f of flowers) { const d = f.r * size * CELL / 10; ctx.drawImage(heads, f.c * CELL, Math.floor(f.p / TAU * 4) * CELL, CELL, CELL, sway(f) - d / 2, topOf(f) - d / 2, d, d); }
     for (const b of bits) leafAt(b.x * W + Math.sin(t * .9 + b.p) * 16, fall(b, .07), 2.4, t * b.v + b.p, b.c);
   }
 }
@@ -716,10 +733,9 @@ function drawHit(now, h) {
   ctx.globalAlpha = 1; ctx.textAlign = "start";
 }
 
-// ponytail: 30 redraws a second is smooth enough here and easier on the battery
 let last = 0;
 function frame(now) {
-  if (!slide && now - last > (act ? 12 : open ? 32 : 48)) { // calmer while small
+  if (!slide) {
     const dt = Math.min(.05, (now - last) / 1000);
     last = now;
     const h = box.offsetHeight, grown = (h - BAR) / (OPEN_H - BAR);
@@ -729,7 +745,8 @@ function frame(now) {
     if (jolt > .01) { ctx.translate(W / 2, h / 2); ctx.scale(1 + jolt * .1, 1 + jolt * .1); ctx.translate(-W / 2, -h / 2 + Math.sin(now / 18) * 4 * jolt); }
     dance(now, dt); scene(t, h, k); kitty.update(now); kitty.draw(ctx, h, k, season, now / 1000); snowStep(dt, h, k, now); drawSnow(k); rainStep(dt, h, k); drawRain(); drawHit(now, h);
   }
-  requestAnimationFrame(frame);
+  // Calmer while small, and asleep in between, or a fast screen wakes it 144 times a second for nothing.
+  if (act) requestAnimationFrame(frame); else setTimeout(requestAnimationFrame, open ? 28 : 44, frame);
 }
 addEventListener("resize", () => { if (!slide) { place(false); reach(); } }); // the window reaches full size just after loading
 let saved = null; // starts at the top, then remembers where you left it

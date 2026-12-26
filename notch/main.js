@@ -49,8 +49,11 @@ app.whenReady().then(async () => {
     if (on !== touching) win.setIgnoreMouseEvents(!(touching = on), { forward: true });
   }, 40);
   ipcMain.on("notch-shape", (_e, r) => {
-    const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height].map(Math.round);
-    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) { part = { x, y, width, height }; if (!mac) win.setShape([part]); }
+    const all = [r].flat().slice(0, 4).map((p) => ({ x: Math.round(p?.x), y: Math.round(p?.y), width: Math.round(p?.width), height: Math.round(p?.height) }));
+    if (!all.length || !all.every((p) => Object.values(p).every(Number.isFinite) && p.width > 0 && p.height > 0)) return;
+    const x = Math.min(...all.map((p) => p.x)), y = Math.min(...all.map((p) => p.y));
+    part = { x, y, width: Math.max(...all.map((p) => p.x + p.width)) - x, height: Math.max(...all.map((p) => p.y + p.height)) - y };
+    if (!mac) win.setShape(all);
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
