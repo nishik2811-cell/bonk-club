@@ -82,9 +82,9 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           sw_vers; node node_modules/electron/install.js; E="$PWD/node_modules/electron/dist/Electron.app"
-          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do for what in AudioCapture ScreenCapture Microphone; do
-            sudo sqlite3 "$db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) values ('kTCCService$what', 'com.github.Electron', 0, 2, 3, 1, 'UNUSED', 0)" || true
-          done; done
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) values ('kTCCServiceAudioCapture', '$E/Contents/MacOS/Electron', 1, 2, 3, 1, 'UNUSED', 0)"
+          done
           open -n -W --stdout out.txt --stderr err.txt "$E" --args "$PWD/test-sound.js" --need-sound || true
           cat out.txt; grep -vi "devtools" err.txt | head -30 || true
           grep -q "sound passed" out.txt || { log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC" AND (eventMessage CONTAINS[c] "electron" OR eventMessage CONTAINS "AudioCapture")' | cut -c1-300 | tail -40; exit 1; }
