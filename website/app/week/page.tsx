@@ -10,22 +10,27 @@ import { query } from "@/lib/db";
 import { friendIds, type Hit } from "@/lib/friends";
 import { progress } from "@/lib/progress";
 import { me } from "@/lib/session";
-import { GRID_WEEKS, RANGES, stats, subjects } from "@/lib/stats";
+import { RANGES, stats, subjects, year, YEAR_WEEKS, type Square } from "@/lib/stats";
 
 const HITS: Record<Hit, [string, string]> = { bonk: ["bonk", "bonks"], scratch: ["scratch", "scratches"], slipper: ["slipper", "slippers"] };
 const date = (day: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { ...o, timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"));
 const short = (day: string) => date(day, { day: "numeric", month: "short" });
 
-// Twelve weeks of days. The fuller the day, the stronger the colour.
-function Weeks({ name, color, days, grid, today }: { name: string; color: string; days: string[]; grid: (number | null)[]; today: string }) {
-  const past = grid.filter((g, i) => g !== null && days[i] <= today) as number[], full = past.filter((g) => g === 1).length;
+// The last year, a square a day, like GitHub's. It slides sideways on a phone, starting at today.
+const SHADE = [0, 0.32, 0.54, 0.77, 1];
+const shade = (level: number, color: string) => (level ? { fill: color, fillOpacity: SHADE[level] } : { fill: "var(--line)", fillOpacity: 0.5 });
+function Year({ name, color, squares }: { name: string; color: string; squares: Square[] }) {
+  const set = squares.filter((s, i) => s.total && (i < squares.length - 1 || s.done === s.total)), full = set.filter((s) => s.done === s.total).length;
+  const says = `${name}: ${minutesText(squares.reduce((n, s) => n + s.minutes, 0))} studied, ${full} of ${set.length} days finished`;
+  const months = squares.flatMap((s, i) => (i % 7 === 0 && (i === 0 || s.day.slice(0, 7) !== squares[i - 7].day.slice(0, 7)) ? [{ x: i / 7, name: date(s.day, { month: "short" }) }] : [])).filter((m, i, all) => !all[i + 1] || all[i + 1].x - m.x > 2); // a month with only a sliver showing has no room for its name
   return (
     <div>
-      <h3>{name}: {full} of {past.length} days finished</h3>
-      <svg viewBox={`0 0 ${GRID_WEEKS * 20 + 12} 152`} role="img" aria-label={`${name}, last ${GRID_WEEKS} weeks: ${full} of ${past.length} days finished`}>
-        {["M", "", "W", "", "F", "", "S"].map((d, i) => <text key={i} x="0" y={i * 20 + 13}>{d}</text>)}
-        {days.map((d, i) => d <= today && <rect key={d} x={12 + Math.floor(i / 7) * 20 + 1} y={(i % 7) * 20 + 1} width="17" height="17" rx="4" fill={grid[i] ? color : "transparent"} fillOpacity={grid[i] === 1 ? 1 : 0.38} stroke={grid[i] ? "none" : "var(--line)"} strokeDasharray={grid[i] === null ? "2 2" : undefined}><title>{`${short(d)}: ${grid[i] === null ? "nothing set" : grid[i] === 1 ? "all done" : grid[i] ? "partly done" : "nothing done"}`}</title></rect>)}
-      </svg>
+      <h3>{says}</h3>
+      <div className="year"><svg viewBox={`0 0 ${YEAR_WEEKS * 12 + 24} 100`} role="img" aria-label={`${says} in the last year`}>
+        {months.map((m) => <text key={m.x} x={26 + m.x * 12} y="9">{m.name}</text>)}
+        {["Mon", "Wed", "Fri"].map((d, i) => <text key={d} x="0" y={i * 24 + 25}>{d}</text>)}
+        {squares.map((s, i) => <rect key={s.day} x={26 + Math.floor(i / 7) * 12} y={(i % 7) * 12 + 16} width="10" height="10" rx="2" {...shade(s.level, color)}><title>{`${date(s.day, { weekday: "short", day: "numeric", month: "short" })}: ${minutesText(s.minutes)}${s.total ? `, ${s.done} of ${s.total} ${s.total === 1 ? "goal" : "goals"}` : ""}`}</title></rect>)}
+      </svg></div>
     </div>
   );
 }
@@ -36,7 +41,8 @@ export default async function Week({ searchParams }: { searchParams: Promise<{ d
   const asked = await searchParams, range = RANGES.find((r) => String(r) === asked.days) ?? 7;
   const id = person.id, ids = [id, ...(await friendIds(query, id))], zone = person.time_zone;
   const today = dayFor(zone), now = weekday(today), monday = addDays(today, -now);
-  const [everyone, s, topics] = await Promise.all([progress(query, id, ids, zone), stats(query, id, ids, zone, range), subjects(query, id, zone, range)]);
+  const other = ids.length === 2 ? ids[1] : ids.slice(1).find((x) => x === asked.with); // only ever someone from the friends list
+  const [everyone, s, topics, years] = await Promise.all([progress(query, id, ids, zone), stats(query, id, ids, zone, range), subjects(query, id, zone, range), year(query, id, other ? [id, other] : [id], zone)]);
   everyone.sort((a, b) => Number(b.id === id) - Number(a.id === id) || b.minutes - a.minutes || a.name.localeCompare(b.name));
   const mine = s.scores.find((x) => x.id === id)!, friends = s.scores.filter((x) => x.id !== id).sort((a, b) => a.name.localeCompare(b.name));
   const friend = friends.find((f) => f.id === asked.with) ?? (friends.length === 1 ? friends[0] : undefined); // only ever someone from the friends list
@@ -77,9 +83,9 @@ export default async function Week({ searchParams }: { searchParams: Promise<{ d
         <h2 className="tag soft">{them ? "Day by day" : "Your study time, day by day"}</h2>
         <Daily days={s.days.map((d) => ({ long: date(d, { weekday: "short", day: "numeric", month: "short" }), short: range === 7 ? date(d, { weekday: "short" }) : short(d) }))} you={{ name: "You", values: mine.daily }} them={them} />
 
-        <h2 className="tag soft">Last {GRID_WEEKS} weeks</h2>
-        <div className="weeks"><Weeks name="You" color="var(--you)" days={s.gridDays} grid={mine.grid} today={today} />{friend && <Weeks name={friend.name} color="var(--them)" days={s.gridDays} grid={friend.grid} today={today} />}</div>
-        <p className="quiet">Solid: all done. Pale: partly done. Empty: nothing done. Dotted: nothing set.</p>
+        <h2 className="tag soft">The last year</h2>
+        <div className="weeks"><Year name="You" color="var(--you)" squares={years[id]} />{friend && years[friend.id] && <Year name={friend.name} color="var(--them)" squares={years[friend.id]} />}</div>
+        <p className="quiet shades">Less <svg viewBox="0 0 58 10" aria-hidden="true">{SHADE.map((_, i) => <rect key={i} x={i * 12} width="10" height="10" rx="2" {...shade(i, "var(--you)")} />)}</svg> More study time. Finished goals count too.</p>
 
         {topics.length > 0 && <><h2 className="tag soft">What you studied</h2>
           <ul className="subjects">{topics.map((t) => <li key={t.name}><span>{t.name}</span><i className="line you" style={{ width: `${(t.minutes / mostTopic) * 100}%` }} /><strong>{minutesText(t.minutes)}</strong></li>)}</ul></>}

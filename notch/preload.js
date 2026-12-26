@@ -8,5 +8,7 @@ contextBridge.exposeInMainWorld("notch", {
   onTimer: (show) => ipcRenderer.on("timer", (_e, now) => show(now)),
   onHits: (show) => ipcRenderer.on("hits", (_e, hits) => show(hits)),
   hitsOver: () => ipcRenderer.send("notch-hits-over"),
+  onUpdate: (show) => ipcRenderer.on("update", (_e, version) => show(version)),
+  update: () => ipcRenderer.send("notch-update"),
   close: () => ipcRenderer.send("notch-close"),
 });

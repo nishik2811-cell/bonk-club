@@ -97,7 +97,7 @@ function draw(canvas: HTMLCanvasElement, still: boolean, run: { current: Run | n
 function Digit({ value }: { value: string }) {
   const [shown, show] = useState({ value, old: "" });
   if (shown.value !== value) show({ value, old: shown.value });
-  return <b className="digit">{shown.old && <b key={"out" + shown.old + value} className="out">{shown.old}</b>}<b key={"in" + value} className="in">{shown.value}</b></b>;
+  return <b className="digit">{shown.old && <b key={"out" + shown.old + value} className="roll-out">{shown.old}</b>}<b key={"in" + value} className="in">{shown.value}</b></b>;
 }
 
 export function FanClock({ run }: { run: Run | null }) {

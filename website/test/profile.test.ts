@@ -7,7 +7,7 @@ import * as g from "../lib/goals.ts";
 import * as p from "../lib/profile.ts";
 import * as a from "../lib/aims.ts";
 import { progress } from "../lib/progress.ts";
-import { stats, subjects } from "../lib/stats.ts";
+import { stats, subjects, year } from "../lib/stats.ts";
 import { timersNow } from "../lib/timer.ts";
 const { cleanAim } = a;
 
@@ -121,9 +121,16 @@ test("the leaderboard ranks by study time, and equal times share a place", async
   const s = await stats(q, x, [x, y, z], "UTC", 7, NOON);
   assert.deepEqual(s.scores.map((r) => [r.name, r.rank, r.minutes, r.byHand, r.done, r.total]), [["B", 1, 90, 0, 1, 6], ["A", 2, 60, 0, 1, 6], ["C", 2, 60, 60, 1, 7]]);
   assert.deepEqual(s.scores[1].daily, [0, 0, 0, 0, 60, 0, 0]);
-  assert.equal(s.gridDays.length, 84); assert.equal(s.gridDays[0], "2026-10-05");
-  assert.equal(s.scores[1].grid[s.gridDays.indexOf(day(2))], 1); assert.equal(s.scores[1].grid[s.gridDays.indexOf(day(1))], 0); assert.equal(s.scores[1].grid[0], null);
   assert.deepEqual(await subjects(q, x, "UTC", 30, NOON), [{ name: "Physics", minutes: 105 }]);
+});
+test("the year: a square a day up to today, stronger for more study, and nobody else's private things", async () => {
+  const [x, y] = [await person("A"), await person("B")];
+  const study = await goal(x, day(20), 60), gym = await goal(x, day(20));
+  await round(x, study, day(3), "10:00", 30); await round(x, study, day(2), "10:00", 250); await g.tick(q, x, day(1), day(1), gym, true); await g.tick(q, x, day(0), day(0), gym, true); await g.addMinutes(q, x, day(0), day(0), study, 60);
+  const mine = (await year(q, x, [x], "UTC", NOON))[x];
+  assert.deepEqual([mine.length % 7 || 7, new Date(mine[0].day).getUTCDay(), mine.at(-1)!.day], [(new Date(day(0)).getUTCDay() + 6) % 7 + 1, 1, day(0)]); assert(mine.length > 364);
+  assert.deepEqual(mine.slice(-5).map((s) => [s.minutes, s.done, s.total, s.level]), [[0, 0, 2, 0], [30, 0, 2, 1], [250, 1, 2, 4], [0, 1, 2, 1], [60, 2, 2, 2]]);
+  assert.equal((await year(q, y, [x], "UTC", NOON))[x]?.some((s) => s.level) ?? false, false); // not a friend
 });
 test("most bonked counts hits taken and given, in range, and not for people who hide", async () => {
   const [x, y, z] = [await person("A"), await person("B"), await person("C")];

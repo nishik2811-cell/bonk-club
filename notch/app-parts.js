@@ -4,10 +4,12 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+const LATEST = "https://github.com/nishik2811-cell/bonk-club-app/releases/latest"; // sends you on to the newest version's own page
 const LINGER = 20e3; // how long it stays after a round that brought it up
 
 module.exports = (win, site, press) => {
   let now = { linked: false }, was, hushed = false, leaving, settling, glancing;
+  let newer = ""; // the number of a version newer than this one
   let wanted = win.isVisible(), full = false; // full: another app fills the screen
   let kept = wanted; // they opened it themselves, so it stays until they close it
   const briefly = new Set(); // what shows it for a moment even then: "hit", "round"
@@ -87,6 +89,7 @@ module.exports = (win, site, press) => {
   function menu() {
     tray.setContextMenu(Menu.buildFromTemplate([
       win.isVisible() ? { label: "Hide the notch", click: close } : { label: "Show the notch", click: byHand },
+      ...(newer ? [{ label: `Update to ${newer}`, click: update }] : []),
       { label: "Open Bonk Club", click: () => shell.openExternal(site) },
       { type: "separator" },
       now.linked ? { label: "Connected (change it on your profile)", click: () => shell.openExternal(site + "/profile") } : { label: "Connect to your account…", click: () => { byHand(); press("connect"); } },
@@ -95,6 +98,17 @@ module.exports = (win, site, press) => {
       { label: "Quit", click: () => app.quit() },
     ]));
   }
+
+  // ---- a newer version: it says so, and the download is one click away. It can't swap itself: a Mac wants a paid certificate for that, and Ubuntu a password
+  const update = () => shell.openExternal(site + "/notch");
+  async function check() {
+    const page = await fetch(app.commandLine.getSwitchValue("latest") || LATEST, { redirect: "manual" }).catch(() => null);
+    const found = /\/tag\/v?(\d+\.\d+\.\d+)$/.exec(page?.headers.get("location") ?? "")?.[1];
+    if (!found || win.isDestroyed()) return; // no internet, say: tomorrow then
+    newer = found.localeCompare(require("./package.json").version, "en", { numeric: true }) > 0 ? found : "";
+    win.webContents.send("update", newer); menu();
+  }
+  if (app.isPackaged || app.commandLine.hasSwitch("latest")) { check(); setInterval(check, 24 * 3600e3); }
 
   // ---- a different screen: start again in the right place (growing a shown window leaves parts that can't be clicked)
   const shape = () => { const d = screen.getPrimaryDisplay(); return JSON.stringify([d.bounds, d.workArea, d.scaleFactor]); }, began = shape();
@@ -105,5 +119,5 @@ module.exports = (win, site, press) => {
   });
 
   app.on("second-instance", byHand); // opened again from the apps menu
-  return { follow, close, struck, hitsOver, fullScreen };
+  return { follow, close, update, struck, hitsOver, fullScreen };
 };

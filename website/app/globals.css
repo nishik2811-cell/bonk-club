@@ -33,7 +33,7 @@ body {
 .digit, .digit b { font-weight: inherit; }
 .digit { position: relative; display: block; height: 1em; overflow: hidden; }
 .digit > b { display: block; }
-.digit .out { position: absolute; inset: 0; animation: digit-out .55s both cubic-bezier(.6, 0, .2, 1); }
+.digit .roll-out { position: absolute; inset: 0; animation: digit-out .55s both cubic-bezier(.6, 0, .2, 1); }
 .digit .in { animation: digit-in .55s both cubic-bezier(.6, 0, .2, 1); }
 @keyframes digit-out { to { transform: translateY(-105%); } }
 @keyframes digit-in { from { transform: translateY(105%); } }
@@ -368,10 +368,11 @@ dialog::backdrop { background: #1a0902b3; }
 .cols small { position: absolute; top: 100%; left: 50%; translate: -50% 6px; font: 500 11px var(--mono), monospace; white-space: nowrap; }
 .tip { position: absolute; z-index: 2; bottom: calc(100% - 26px); translate: -50% 0; padding: 8px 11px; border-radius: 6px; background: var(--ink); color: var(--panel); font-size: 13px; line-height: 1.45; white-space: nowrap; pointer-events: none; }
 .tip b { display: block; } .tip span { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
-.weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 26px 44px; }
-.weeks h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-.weeks svg { display: block; width: 100%; max-width: 330px; }
-.weeks rect { stroke-width: 1; } .weeks text { font: 500 8px var(--mono), monospace; fill: var(--soft); }
+.weeks { display: grid; gap: 26px; }
+.weeks > div { min-width: 0; } .weeks h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.year { overflow-x: auto; direction: rtl; scrollbar-width: none; } /* so it starts at today */
+.year svg { display: block; width: 100%; min-width: 600px; direction: ltr; }
+.shades svg { display: inline-block; width: 58px; margin: 0 4px; vertical-align: -1px; } .weeks text { font: 500 9px var(--mono), monospace; fill: var(--soft); }
 .subjects li { display: grid; grid-template-columns: minmax(90px, 1fr) 2.4fr 74px; align-items: center; gap: 14px; border: 0; padding: 7px 0; }
 .subjects span { overflow-wrap: anywhere; } .subjects strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .table { margin-top: 6px; font-size: 14px; } .table summary { font-weight: 500; color: var(--soft); }
@@ -443,7 +444,7 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
 @media (prefers-reduced-motion: reduce) {
   .boot { display: none !important; }
   .panel, body { transition: none; } .story[open], .told > div, .ticks .now b { animation: none; } .strike { display: none; }
-  .digit b { animation: none !important; } .digit .out { display: none !important; } .bar i { transition: none; } }
+  .digit b { animation: none !important; } .digit .roll-out { display: none !important; } .bar i { transition: none; } }
 
 /* The planner. */
 .page > p + form { margin-top: 24px; } .page > form + form:not(.linked) { margin-top: 36px; }

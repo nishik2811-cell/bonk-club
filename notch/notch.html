@@ -89,6 +89,7 @@
     <button id="season" title="Change season"></button>
     <button id="pause">Break</button>
     <button id="link">Connect</button>
+    <button id="update" hidden>Update</button>
     <button id="end" aria-label="Close" title="Close">✕</button>
   </div>
 </div>
@@ -303,6 +304,8 @@ function glide(now) {
 
 $("link").onclick = () => window.notch?.timer(!site.linked ? "connect" : doing() === "studying" || doing() === "paused" ? "end" : "stop");
 $("end").onclick = () => window.notch?.close();
+$("update").onclick = () => window.notch?.update();
+window.notch?.onUpdate((version) => { $("update").hidden = !version; $("update").title = `Version ${version} is out`; });
 
 // ---- seasons
 const NAMES = ["winter", "autumn", "rain", "summer", "spring"];
