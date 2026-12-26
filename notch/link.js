@@ -41,6 +41,7 @@ module.exports = async (address, show, struck) => {
       if (!r.ok) throw new Error("site: " + r.status);
       last = { linked: true, timer: d.timer, focus: d.focus, ahead: d.now - Date.now() };
       show(last);
+      if (word === "start" && !d.timer) { shell.openExternal(site + "/study"); eager = Date.now() + 2 * 60e3; } // no study goal yet: name one there
     } catch {
       if (mine !== turn) return;
       show({ linked: true, timer: null, focus: 25, ahead: 0, ...last, away: true }); // the countdown keeps going
@@ -73,7 +74,6 @@ module.exports = async (address, show, struck) => {
   ask();
   return (word) => {
     if (word === "connect") { if (!key) connect(); }
-    else if (word === "start") { shell.openExternal(site + "/study"); eager = Date.now() + 2 * 60e3; ask(); } // picking what to study is easier there
-    else if (/^(pause|resume|end|next|stop)$/.test(word)) ask(word);
+    else if (/^(start|pause|resume|end|next|stop)$/.test(word)) ask(word);
   };
 };

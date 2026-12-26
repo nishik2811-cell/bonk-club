@@ -60,6 +60,14 @@ export async function startRound(q: Query, userId: string, today: string, goalId
     [userId, goalId, today, subject.normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 40), timer ? timer.next : 1, lengths.focus]);
   return made.length > 0;
 }
+// The notch's Start: whatever was studied last, or the first study goal. With none at all, nothing starts.
+export async function startUsual(q: Query, userId: string, today: string) {
+  const [g] = await q<{ id: string; subject: string }>(
+    `select g.id::text, coalesce(case when l.day = $2::date then l.subject end, '') as subject from goals g
+     left join lateral (select s.day, s.subject, s.started_at from sessions s join goals o on o.id = s.goal_id where s.user_id = $1 and s.started_at is not null and coalesce(o.line, o.id) = coalesce(g.line, g.id) order by s.started_at desc limit 1) l on true
+     where g.user_id = $1 and g.target_minutes is not null and g.starts_on <= $2::date and (g.ends_on is null or g.ends_on >= $2::date) order by l.started_at desc nulls last, g.id limit 1`, [userId, today]);
+  if (g) await startRound(q, userId, today, g.id, g.subject);
+}
 // The next round carries on with the same goal and subject.
 export async function nextRound(q: Query, userId: string, today: string) {
   const { timer: t } = await timerNow(q, userId);

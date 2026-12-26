@@ -13,7 +13,8 @@ export async function POST(req: Request) {
   if (still) return Response.json({ now: asked, hits: [], focus: still.focus, timer: null });
   const p = await personFor(query, key, "notch");
   if (!p) return Response.json({ error: "not connected" }, { status: 401 });
-  if (what === "pause") await timer.pauseRound(query, p.id);
+  if (what === "start") await timer.startUsual(query, p.id, dayFor(p.time_zone));
+  else if (what === "pause") await timer.pauseRound(query, p.id);
   else if (what === "resume") await timer.resumeRound(query, p.id);
   else if (what === "end") await timer.endRound(query, p.id);
   else if (what === "stop") await timer.stopRounds(query, p.id);

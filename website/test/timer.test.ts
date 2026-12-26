@@ -106,3 +106,15 @@ test("only your own study goals can be timed, with your own lengths", async () =
   await t.pauseRound(q, b.u); await t.endRound(q, b.u);
   assert.equal((await state(a.u))!.state, "studying", "nobody else can stop it");
 });
+test("the notch's Start carries on with what was studied last", async () => {
+  const { u, goal } = await student();
+  await g.addGoal(q, u, DAY, { title: "Exam", days: 127, targetMinutes: 90 }); await g.addGoal(q, u, DAY, { title: "Gym", days: 127, targetMinutes: null });
+  const exam = (await g.myGoals(q, u, DAY)).find((x) => x.title === "Exam")!.id;
+  await t.startUsual(q, u, DAY); assert.equal((await state(u))!.goal_id, goal, "never studied: the first study goal");
+  await t.endRound(q, u); await pass(u, 5); await t.startRound(q, u, DAY, exam, "Optics"); await t.endRound(q, u);
+  await t.startUsual(q, u, DAY); let s = (await state(u))!; assert.deepEqual([s.state, s.goal_id, s.subject], ["studying", exam, "Optics"]);
+  await t.startUsual(q, u, DAY); assert.equal((await state(u))!.round, s.round, "a second press changes nothing");
+  await t.endRound(q, u); await t.startUsual(q, u, "2026-12-26"); s = (await state(u))!; assert.deepEqual([s.goal_id, s.subject], [exam, ""], "yesterday's subject isn't today's");
+  const other = String((await q("insert into users (name, email, email_verified_at) values ('T', 'none@example.com', now()) returning id"))[0].id);
+  await t.startUsual(q, other, DAY); assert.equal(await state(other), null, "no study goal: nothing starts");
+});

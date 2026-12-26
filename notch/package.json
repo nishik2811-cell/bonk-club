@@ -12,7 +12,7 @@
     "build": "electron-builder --publish never"
   },
   "productName": "Bonk Club",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Your study timer and a cat, in the top bar.",
   "author": "Bonk Club",
   "homepage": "https://bonk-club.vercel.app",
