@@ -1,15 +1,15 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveLengths, startRound } from "../study-actions";
 import type { Lengths } from "@/lib/timer";
 
-export function StartForm({ goals, minutes, subjects, topic }: { goals: { id: string; title: string }[]; minutes: number; subjects: string[]; topic?: string }) {
-  const [state, act, busy] = useActionState(startRound, undefined);
+export function StartForm({ goals, minutes, subjects }: { goals: { id: string; title: string; topic?: string }[]; minutes: number; subjects: string[] }) {
+  const [state, act, busy] = useActionState(startRound, undefined), [picked, pick] = useState(goals[0].id), topic = goals.find((g) => g.id === picked)?.topic;
   return (
     <form action={act} id="start">
-      {goals.length > 1 ? <fieldset><legend>Which goal?</legend><div className="choices">{goals.map((g, i) => <label key={g.id}><input type="radio" name="goal" value={g.id} defaultChecked={!i} /><span>{g.title}</span></label>)}</div></fieldset>
+      {goals.length > 1 ? <fieldset><legend>Which goal?</legend><div className="choices">{goals.map((g, i) => <label key={g.id}><input type="radio" name="goal" value={g.id} defaultChecked={!i} onChange={() => pick(g.id)} /><span>{g.title}</span></label>)}</div></fieldset>
         : <input type="hidden" name="goal" value={goals[0].id} />}
-      <label><span>What are you studying? (optional)</span><input name="subject" maxLength={40} placeholder="Physics" defaultValue={topic} key={topic} list="subjects" autoComplete="off" /></label>
+      <label><span>What are you studying? (optional)</span><input name="subject" maxLength={40} placeholder="Physics" defaultValue={topic} key={`${picked} ${topic}`} list="subjects" autoComplete="off" /></label>
       <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
       <button disabled={busy}>{busy ? "Starting…" : `Start ${minutes} minutes`}</button>

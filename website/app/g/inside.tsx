@@ -3,7 +3,7 @@ import { FriendRows } from "../friends/friends-ui";
 import { Race } from "../week/charts";
 import { WeekTable } from "../week/table";
 import { Years } from "../year";
-import { ChangeGroup, Leave } from "./group-ui";
+import { GroupPeople, GroupSettings, Leave } from "./group-ui";
 import { Ranking } from "./ranking";
 import { dayFor, minutesText, weekday } from "@/lib/days";
 import { query } from "@/lib/db";
@@ -19,7 +19,7 @@ export async function Inside({ group, person, asked }: { group: Group; person: {
   const zone = person.time_zone, joined = group.people.filter((p) => p.joined), waiting = group.people.filter((p) => !p.joined), ids = joined.map((p) => p.id);
   const [now, everyone, s, week, years, [{ hides }], friends] = await Promise.all([peopleNow(query, person.id, ids, zone), groupProgress(query, person.id, ids, zone), groupStats(query, person.id, ids, zone, range), groupStats(query, person.id, ids, zone, daysThisWeek(zone)), groupYear(query, person.id, ids, zone),
     query<{ hides: boolean }>("select sees = 'me' as hides from users where id = $1", [person.id]),
-    group.runs ? query<{ id: string; name: string; username: string }>("select u.id::text, u.name, u.username from friends f join users u on u.id = f.friend_id where f.user_id = $1 and not (u.id = any($2::bigint[])) order by u.name, u.id", [person.id, group.people.map((p) => p.id)]) : []]);
+    group.may_add ? query<{ id: string; name: string; username: string }>("select u.id::text, u.name, u.username from friends f join users u on u.id = f.friend_id where f.user_id = $1 and not (u.id = any($2::bigint[])) order by u.name, u.id", [person.id, group.people.map((p) => p.id)]) : []]);
   everyone.sort((a, b) => Number(b.id === person.id) - Number(a.id === person.id) || a.name.localeCompare(b.name));
   const names = (all: { name: string }[]) => new Intl.ListFormat("en").format(all.map((p) => p.name)), hidden = everyone.filter((p) => !p.shows && p.id !== person.id);
   const together = s.scores.reduce((n, p) => n + p.minutes, 0);
@@ -38,8 +38,9 @@ export async function Inside({ group, person, asked }: { group: Group; person: {
         <h2 className="tag soft">Day by day this week</h2>
         <WeekTable people={everyone} me={person.id} now={weekday(dayFor(zone))} />
         <Years me={person.id} people={everyone} years={years} />
-        {group.runs && <ChangeGroup id={group.id} people={group.people.filter((p) => p.id !== person.id)} friends={friends} room={MOST_PEOPLE - group.people.length} />}
-        <div className="leave"><Leave id={group.id} alone={joined.length === 1} /></div>
+        <GroupPeople group={group} me={person.id} friends={friends} room={MOST_PEOPLE - group.people.length} />
+        {group.runs && <GroupSettings key={group.name} group={group} />}
+        <div className="leave"><Leave id={group.id} alone={joined.length === 1} owns={group.owns} /></div>
     </>
   );
 }

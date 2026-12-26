@@ -63,7 +63,7 @@ module.exports = async (address, show, struck) => {
         const r = await post("/api/notch/token", { code, secret });
         if (!r.ok) throw new Error("refused");
         await keep((await r.json()).key);
-      } catch { return res.writeHead(400, { "content-type": "text/plain" }).end("That didn't work. Press Connect in the notch again."); }
+      } catch { return res.writeHead(400, { "content-type": "text/plain" }).end("That didn't work. Press Connect on Desk Cat again."); }
       res.writeHead(302, { location: site + "/connect?done=1", connection: "close" }).end();
       shut(); ask();
     });

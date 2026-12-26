@@ -38,6 +38,8 @@ jobs:
         if: runner.os != 'Linux' && !cancelled() # the Ubuntu test needs a whole desktop: npm test, on your own computer
         run: mkdir -p shots && npx electron . --shots=shots
       - run: npm run build
+      - name: Update the built app by itself
+        run: node test-update.js
       - name: Open the built app and photograph the screen
         if: runner.os != 'Linux'
         run: |

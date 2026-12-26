@@ -8,11 +8,11 @@
   },
   "scripts": {
     "start": "electron . --ozone-platform=x11",
-    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && SHELL_MORE=--unsafe-mode SIZE=1920x1080 ./desk.sh python3 test-clicks.py && ./desk.sh electron test-menu.js --ozone-platform=x11 --password-store=basic && ./desk.sh node test-music.js && dbus-run-session -- python3 test_music.py",
+    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && SHELL_MORE=--unsafe-mode SIZE=1920x1080 ./desk.sh python3 test-clicks.py && ./desk.sh electron test-menu.js --ozone-platform=x11 --password-store=basic && node test-update.js && ./desk.sh node test-music.js && dbus-run-session -- python3 test_music.py",
     "build": "electron-builder --publish never"
   },
   "productName": "Bonk Club",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Your study timer and a cat, in the top bar.",
   "author": "Bonk Club",
   "homepage": "https://bonk-club.vercel.app",
@@ -27,6 +27,7 @@
       "main.js",
       "app-parts.js",
       "link.js",
+      "update.js",
       "preload.js",
       "cat.js",
       "notch.html",

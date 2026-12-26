@@ -14,7 +14,7 @@ export type CantHit = "studying" | "done" | "already" | "yours";
 export type Friend = Progress & { doing: "studying" | "active" | "break" | "paused" | null; subject: string; left: number; cant: CantHit | null };
 
 // Someone who was turned down still sees "asked": nobody is told they were declined.
-export const LINK = `case when u.id = $1 then 'you' when f.accepted_at is not null then 'friend' when f.from_id = $1 then 'asked' when f.declined_at is null and f.from_id is not null then 'asking' else 'none' end as link`;
+export const LINK = `case when u.id = $1 then 'you' when f.accepted_at is not null then 'friend' when f.from_id = $1 and not f.taken_back then 'asked' when f.to_id = $1 and f.declined_at is null and not f.taken_back then 'asking' else 'none' end as link`;
 export const PAIR = "left join friendships f on (f.from_id = $1 and f.to_id = u.id) or (f.to_id = $1 and f.from_id = u.id)";
 const WHO = `u.id::text, u.name, u.username, ${PICTURE}`;
 
@@ -33,25 +33,27 @@ export async function personByUsername(q: Query, me: string, username: string) {
 // Asking someone who has already asked you makes you friends. If you had declined them, your request starts again the other way round.
 // Says whether it left them something to answer.
 export async function ask(q: Query, me: string, them: string) {
+  if ((await q("update friendships set taken_back = false where from_id = $1 and to_id = $2 and taken_back returning 1", [me, them])).length) return false; // asked before: it's back on their list, without telling them again
   const [r] = await q<{ waiting: boolean }>(
     `insert into friendships as f (from_id, to_id) select $1, u.id from users u where u.id = $2 and u.id <> $1 and u.email_verified_at is not null
      on conflict (least(from_id, to_id), greatest(from_id, to_id)) do update set
-       from_id = case when f.declined_at is null then f.from_id else excluded.from_id end, to_id = case when f.declined_at is null then f.to_id else excluded.to_id end,
-       accepted_at = case when f.declined_at is null then coalesce(f.accepted_at, now()) end, declined_at = null, created_at = now()
+       from_id = case when f.declined_at is null and not f.taken_back then f.from_id else excluded.from_id end, to_id = case when f.declined_at is null and not f.taken_back then f.to_id else excluded.to_id end,
+       accepted_at = case when f.declined_at is null and not f.taken_back then coalesce(f.accepted_at, now()) end, declined_at = null, taken_back = false, created_at = now()
      where f.to_id = excluded.from_id returning f.accepted_at is null as waiting`, [me, them])
     .catch((e) => { if (e?.code !== "23505") throw e; return []; }); // two taps at once: the first one counts
   return Boolean(r?.waiting);
 }
-const WAITING = "from_id = $2 and to_id = $1 and accepted_at is null and declined_at is null";
+const WAITING = "from_id = $2 and to_id = $1 and accepted_at is null and declined_at is null and not taken_back";
 export const accept = (q: Query, me: string, them: string) => q(`update friendships set accepted_at = now() where ${WAITING}`, [me, them]);
 export const decline = (q: Query, me: string, them: string) => q(`update friendships set declined_at = now() where ${WAITING}`, [me, them]);
+export const takeBack = (q: Query, me: string, them: string) => q("update friendships set taken_back = true where from_id = $1 and to_id = $2 and accepted_at is null", [me, them]);
 export const unfriend = (q: Query, me: string, them: string) =>
   q("delete from friendships where accepted_at is not null and ((from_id = $1 and to_id = $2) or (from_id = $2 and to_id = $1))", [me, them]);
 
 export async function requests(q: Query, me: string) {
   const all = await q<Someone & { mine: boolean }>(
     `select ${WHO}, f.from_id = $1 as mine from friendships f join users u on u.id = case when f.from_id = $1 then f.to_id else f.from_id end
-     where f.accepted_at is null and (f.from_id = $1 or (f.to_id = $1 and f.declined_at is null)) order by f.created_at desc`, [me]);
+     where f.accepted_at is null and not f.taken_back and (f.from_id = $1 or (f.to_id = $1 and f.declined_at is null)) order by f.created_at desc`, [me]);
   return { theirs: all.filter((r) => !r.mine), yours: all.filter((r) => r.mine) };
 }
 export const friendIds = async (q: Query, me: string) => (await q<{ id: string }>("select friend_id::text as id from friends where user_id = $1", [me])).map((r) => r.id);

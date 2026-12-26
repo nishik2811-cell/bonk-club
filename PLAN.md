@@ -39,7 +39,7 @@ You asked for these while trying the site:
 - **Google Classroom:** connect it to see work you haven't handed in, with due dates, on Today. It can only read, and nobody else sees it. Free slots, marks and GPA are off the list.
 - **Timers for anything:** goals that are only ticked off (gym, guitar) have a Start timer button on Today too, with the same rounds, breaks and notch. That time is shown but never counts as study, and ticking the goal off stays by hand.
 - **Timetable:** upload a photo or screenshot and the AI fills in the times, classrooms, teachers and breaks (`website/lib/timetable.ts`). You check it next to your photo before it is saved, and can change, add or remove anything. Today shows the day's classes. Only you see it, the photo is not kept, and it needs the NVIDIA key. Ten photos a month each.
-- **Calendar:** exams (date, time, how hard you find it), things to do, Classroom homework, long-term goals and the plan's study days, each exam and to-do in a colour you pick (`website/lib/calendar.ts`). Only you ever see it.
+- **Calendar:** exams (date, time, how hard you find it), things to do, Classroom homework, long-term goals and the plan's study days, each exam and to-do in a colour you pick (`website/lib/calendar.ts`). A to-do can come back every week on the days you choose, and be removed from one day, from that day on, or for good. Only you ever see it.
 - **Exam plans:** say when your exams are and how you find each subject. Harder ones get more days, the last day before an exam is for that subject, and the plan moves along when a date changes.
 - **Study bots:** Riya, Ishaan and Myra (`website/lib/bots.ts`), marked as bots. They study most days, accept requests after a minute, join groups, hit back, and Ishaan hits people who slack off in the evening. Nothing runs while nobody's on the site: the next visit fills in what they've done.
 
@@ -135,6 +135,7 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 - Everyone sets their own goals and picks the days for each one.
 - Study has a daily time target. Every other goal is a one-tap tick.
 - A new goal starts today. Changing or removing one starts tomorrow, so nobody can delete "Gym" at 11pm to save a streak. **(my call)**
+- The newest bit of time on a goal can be removed, typed in or timed, today or yesterday.
 
 ### Study timer
 
@@ -169,13 +170,16 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 
 ### AI planner
 
-- You give it a goal, how long you have, and the most time you can spend per day. Saying where you're at now is optional.
+- You give it a goal and how long you have, in days, weeks or months. Where you're at now and the most time you have in a day are optional. Left empty, it says how long to study each day and why.
+- With 3 days or less, or a week of long days, each day is cut into sittings of about 45 minutes.
+- You can add your lectures as PDFs or PowerPoints. It works out how long and how hard each one is, and long and hard ones get more of the time. The files are read in the browser: only the name, the length and a few words from each page are sent. They can also come from Google Drive: you pick the files in Google's own window, and the site can only open those. "Pick from Classroom" lists what your teachers posted, by class, and Google's window then shows just the ones you ticked.
+- You change the plan by chatting with it. It knows which day each topic is on, and your other goals, to-dos, exams and class hours. Nothing from Google Classroom goes to the AI, except lectures you pick yourself.
 - It searches the web for things like the syllabus, good resources and sensible pacing, then drafts a day-by-day plan with links to its sources.
 - You tap "Use this plan" once. After that it fills in your goals by itself: each day shows that day's topic and study time, and the timer is already set to that topic. **(the one-tap OK is my call)**
 - **It updates itself every week.** The first time you open the site in a new week, it looks at what you finished and missed, then reworks the days ahead. You see a short note saying what changed. **(weekly is my call)**
 - Updates never touch today or past days, so they can't save or break a streak.
 - It never goes over the daily time you gave it. If the goal no longer fits, it says so and asks whether to add time, move the date or drop topics.
-- Each person has one active plan at a time, but it can cover several subjects, such as "finals: physics, chemistry and maths". **(my call)**
+- Each person can have up to five plans going, listed on the Planner page. Opening one shows its days and its chat, and it can be removed there or from the list. All the exams share one plan. **(five is my call)**
 - It works for hobbies and workouts too. Workout plans stay general, with no injury or diet advice. **(my call)**
 - If the AI is down or out of credit, your current plan and everything else keep working.
 - It can get things wrong. Check exam dates and syllabus details against your school's own information.
@@ -205,7 +209,8 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 - Friends see your name, never your email.
 - Passwords are stored scrambled (hashed). Five wrong tries lock the account for 15 minutes. A reset link lifts the lock.
 - You stay signed in for 90 days.
-- The first person to join runs the group. They can remove someone, which deletes that person's goals and history for good.
+- Whoever makes the group runs it: they can make others admins and delete the group for everyone. Admins ask people in, take members out (not each other), and change the name, icon and who can add people: only admins, or everyone in it. People can only add their own friends. If whoever runs it leaves, the next admin takes over, or else whoever joined first. Everyone keeps their own goals and history.
+- A friend request you sent can be taken back. They aren't told, and asking again doesn't send a second notification.
 
 ## Not in the first version
 

@@ -151,3 +151,15 @@ test("a database from before scratches: its slaps turn into scratches", async ()
   assert.deepEqual((await db.query("select kind from pokes order by id")).rows, [{ kind: "scratch" }, { kind: "bonk" }]);
   await db.close();
 });
+
+test("a request can be taken back, without telling them or nagging them", async () => {
+  const x = await person(), y = await person(), lists = async (u: string) => { const r = await f.requests(q, u); return [r.theirs.length, r.yours.length]; };
+  assert.equal(await f.ask(q, x, y), true); await f.takeBack(q, y, x); assert.equal(await link(x, y), "asked", "only by whoever asked");
+  await f.takeBack(q, x, y); assert.deepEqual([await link(x, y), await link(y, x), await lists(x), await lists(y)], ["none", "none", [0, 0], [0, 0]]);
+  await f.accept(q, y, x); assert.equal(await link(x, y), "none", "nothing left to accept");
+  assert.equal(await f.ask(q, x, y), false, "no second notification"); assert.deepEqual([await link(x, y), await link(y, x)], ["asked", "asking"]);
+  await f.takeBack(q, x, y); assert.equal(await f.ask(q, y, x), true, "it's a new request, not an instant yes"); assert.deepEqual([await link(x, y), await link(y, x)], ["asking", "asked"]);
+  const a = await person(), b = await person(); await f.ask(q, a, b); await f.decline(q, b, a); await f.takeBack(q, a, b); assert.equal(await link(a, b), "none");
+  await f.ask(q, a, b); assert.deepEqual([await link(a, b), await link(b, a)], ["asked", "none"], "still declined");
+  await befriend(b, a); await f.accept(q, a, b); await f.takeBack(q, b, a); assert.equal(await link(a, b), "friend", "friends stay friends");
+});

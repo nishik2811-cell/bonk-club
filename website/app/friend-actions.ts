@@ -18,11 +18,11 @@ const idOf = (s: unknown) => (typeof s === "string" && /^\d{1,18}$/.test(s) ? s 
 const fresh = () => revalidatePath("/", "layout");
 
 export async function find(typed: string) { return friends.search(query, (await who()).id, String(typed)); }
-export async function answer(id: string, what: "ask" | "accept" | "decline" | "unfriend") {
+export async function answer(id: string, what: "ask" | "accept" | "decline" | "unfriend" | "takeBack") {
   const p = await who(), them = idOf(id);
   if (what === "ask") {
     if (await friends.ask(query, p.id, them)) after(() => tell(query, them, { title: `${p.name} wants to be friends`, body: "Tap to answer.", url: "/friends", tag: `ask-${p.id}` }));
-  } else if (what === "accept" || what === "decline" || what === "unfriend") await friends[what](query, p.id, them);
+  } else if (what === "accept" || what === "decline" || what === "unfriend" || what === "takeBack") await friends[what](query, p.id, them);
   fresh();
 }
 export async function hit(id: string, kind: friends.Hit) {

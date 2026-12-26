@@ -32,9 +32,9 @@ export function FriendRows({ friends, rings = {}, ties = {} }: { friends: Friend
 export function TieButton({ id, name, link }: { id: string; name: string; link: Tie }) {
   const [busy, go] = useTransition(), [now, set] = useState(link);
   useEffect(() => set(link), [link]);
-  const press = (what: "ask" | "accept" | "decline", then: Tie) => go(async () => { await answer(id, what); set(then); });
+  const press = (what: "ask" | "accept" | "decline" | "takeBack", then: Tie) => go(async () => { await answer(id, what); set(then); });
   if (now === "friend") return <small>Friends</small>;
-  if (now === "asked") return <small role="status">Request sent</small>;
+  if (now === "asked") return <span className="weapons"><small role="status">Request sent</small><button type="button" className="plain" disabled={busy} onClick={() => press("takeBack", "none")} aria-label={`Take back your request to ${name}`}>Take back</button></span>;
   if (now === "asking") return <span className="weapons"><button type="button" className="small strong" disabled={busy} onClick={() => press("accept", "friend")} aria-label={`Accept ${name}`}>Accept</button><button type="button" className="small" disabled={busy} onClick={() => press("decline", "none")} aria-label={`Decline ${name}`}>Decline</button></span>;
   return <button type="button" className="small" disabled={busy} onClick={() => press("ask", "asked")} aria-label={`Add ${name}`}>Add friend</button>;
 }

@@ -88,7 +88,7 @@ test("finishing early ends it, and stopping keeps today", async () => {
   await target(u, 0); await study(u, 0, 190);
   assert.equal(await target(u, 1), undefined); assert.equal(await plan(u, 1), undefined);
   assert.equal((await g.dayItems(q, u, D(0)))[0].minutes, 190);
-  const v = await start(); await target(v, 0); await p.stopPlan(q, v, D(0));
+  const v = await start(); await target(v, 0); await p.stopPlan(q, u, D(0), (await plan(v, 0)).id); assert.ok(await plan(v, 0), "only your own"); await p.stopPlan(q, v, D(0), (await plan(v, 0)).id);
   assert.deepEqual([(await g.dayItems(q, v, D(0))).length, (await g.dayItems(q, v, D(1))).length], [1, 0]);
 });
 test("the goals page can rename a plan's goal but not change its time or remove it", async () => {
@@ -100,11 +100,23 @@ test("the goals page can rename a plan's goal but not change its time or remove 
   const [after] = await g.myGoals(q, u, D(1));
   assert.deepEqual([after.title, after.days, after.target_minutes, after.sees, after.next], ["Physics finals", 127, goal.target_minutes, "me", null]);
 });
-test("one plan at a time, and typed plans are checked", async () => {
+test("up to five plans at a time, and typed plans are checked", async () => {
   const u = await start();
   await q("insert into plans (user_id, goal, weeks, days, minutes, state) values ($1, 'More', 1, 127, 60, 'draft')", [u]);
-  assert.equal(await p.usePlan(q, u, D(0), "me"), false);
-  const ok = { goal: " Learn\nRust ", level: "", weeks: 4, days: [0, 2], minutes: 60 };
-  assert.deepEqual(p.cleanPlan(ok), { goal: "Learn Rust", level: "", weeks: 4, days: 5, minutes: 60 });
-  for (const bad of [{ goal: "" }, { weeks: 13 }, { weeks: 1.5 }, { days: [] }, { minutes: 5 }, { minutes: NaN }]) assert.equal(typeof p.cleanPlan({ ...ok, ...bad }), "string");
+  const more = () => q("insert into plans (user_id, goal, weeks, days, minutes, state) values ($1, 'More', 1, 127, 60, 'draft')", [u]);
+  for (let i = 1; i < p.MOST_PLANS; i++) { assert.equal(await p.usePlan(q, u, D(0), "me"), true); await more(); }
+  assert.equal(await p.usePlan(q, u, D(0), "me"), false); assert.equal((await p.activePlans(q, u, D(0))).length, p.MOST_PLANS);
+  const ok = { goal: " Learn\nRust ", level: "", span: 28, days: [0, 2], minutes: 60 };
+  assert.deepEqual(p.cleanPlan(ok, "2026-12-21"), { goal: "Learn Rust", level: "", span: 28, days: 5, minutes: 60 });
+  for (const bad of [{ goal: "" }, { span: 367 }, { span: 1.5 }, { span: 0 }, { span: 2, days: [5] }, { days: [] }, { minutes: 5 }, { minutes: NaN }]) assert.equal(typeof p.cleanPlan({ ...ok, ...bad }, "2026-12-21"), "string");
+});
+test("two plans keep their own time, and removing one leaves the other alone", async () => {
+  const u = await start(), [first] = await p.activePlans(q, u, D(0));
+  await q("with p as (insert into plans (user_id, goal, weeks, days, minutes, base_minutes, state) values ($1, 'Guitar', 2, 127, 60, 45, 'draft') returning id) insert into plan_days (plan_id, n, topic, task) select id, n, 'Song ' || n, 'Play it' from p, generate_series(1, 14) n", [u]);
+  assert.equal(await p.usePlan(q, u, D(0), "me"), true); await p.settle(q, u, D(0));
+  const second = (await p.activePlans(q, u, D(0))).find((x) => x.id !== first.id)!; assert.equal((await p.activePlan(q, u, D(0), second.id))!.goal, "Guitar"); assert.equal(await p.activePlan(q, u, D(0), "999999"), undefined);
+  await q("insert into sessions (goal_id, day, added_minutes) values ($1, $2::date, 45)", [second.goal_id, D(0)]); await p.settle(q, u, D(2));
+  const [a, b] = [await p.activePlan(q, u, D(2), first.id), await p.activePlan(q, u, D(2), second.id)]; assert.deepEqual([a!.now, b!.now], [0, 45]);
+  assert.equal((await g.dayItems(q, u, D(2))).length, 2);
+  await p.stopPlan(q, u, D(2), first.id); assert.deepEqual((await p.activePlans(q, u, D(3))).map((x) => x.id), [second.id]); assert.deepEqual((await g.dayItems(q, u, D(3))).map((i) => i.title), ["Guitar"]);
 });

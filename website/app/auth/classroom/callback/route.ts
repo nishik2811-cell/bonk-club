@@ -7,9 +7,9 @@ import { cookieOptions, me } from "@/lib/session";
 import { siteUrl } from "@/lib/site";
 
 export async function GET(req: Request) {
-  const go = (said: string) => NextResponse.redirect(`${siteUrl()}/today${said === "connected" ? "" : `?classroom=${said}`}`, 303);
   const jar = await cookies(), url = new URL(req.url), person = await me();
-  const note = readNote<{ state: string; id: string }>("classroom", jar.get("classroom")?.value), code = url.searchParams.get("code");
+  const note = readNote<{ state: string; id: string; to?: string }>("classroom", jar.get("classroom")?.value), code = url.searchParams.get("code");
+  const go = (said: string) => NextResponse.redirect(said === "connected" ? `${siteUrl()}/${note?.to === "planner" ? "planner" : "today"}` : `${siteUrl()}/today?classroom=${said}`, 303);
   jar.set("classroom", "", { ...cookieOptions(), path: "/auth/classroom", maxAge: 0 });
   // The answer has to belong to this browser and to whoever is signed in now.
   if (!person || !note || !code || note.id !== person.id || note.state !== url.searchParams.get("state")) return go("stopped");

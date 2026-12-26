@@ -47,7 +47,7 @@ export async function wakeBots(q: Query, now = new Date()): Promise<BotHit[]> {
     [JSON.stringify(BOTS.map((b) => ({ name: b.name, username: username(b) }))), ZONE, new Date(now.getTime() - HISTORY * 864e5).toISOString(), first,
       JSON.stringify(BOTS.flatMap((b) => [{ username: username(b), title: b.goal, days: 127, target: b.target }, { username: username(b), title: b.habit.title, days: b.habit.days, target: null }]))]);
   // They answer a little after you ask, like anyone would.
-  await Promise.all([q("update friendships f set accepted_at = now() from users u where u.id = f.to_id and u.bot_at is not null and f.accepted_at is null and f.declined_at is null and f.created_at < now() - interval '1 minute'"),
+  await Promise.all([q("update friendships f set accepted_at = now() from users u where u.id = f.to_id and u.bot_at is not null and f.accepted_at is null and f.declined_at is null and not f.taken_back and f.created_at < now() - interval '1 minute'"),
     q("update group_members m set joined_at = now() from users u where u.id = m.user_id and u.bot_at is not null and m.joined_at is null and exists (select 1 from group_members o where o.group_id = m.group_id and o.joined_at is not null)"),
     q(`insert into checkins (goal_id, day) select g.id, h.day from jsonb_to_recordset($1::text::jsonb) as h(username text, title text, day date, at time) join users u on u.username = h.username and u.bot_at is not null
        join goals g on g.user_id = u.id and g.title = h.title and g.target_minutes is null where (h.day + h.at) at time zone '${ZONE}' <= $2::timestamptz and h.day >= g.starts_on on conflict do nothing`,

@@ -1,5 +1,5 @@
 // Google Classroom: what's due and not handed in yet. It asks Google for read-only access to someone's classes and their
-// own work, nothing else, and keeps only the work that's still open.
+// own work, and what teachers posted if they allow it. It keeps only the work that's still open.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import type { Query } from "./db.ts";
 import { place } from "./google.ts";
@@ -8,6 +8,8 @@ import { siteUrl } from "./site.ts";
 export type Homework = { id: string; course: string; title: string; link: string | null; due: number };
 export type LinkState = { checked: number | null; expired: boolean };
 const SCOPES = ["https://www.googleapis.com/auth/classroom.courses.readonly", "https://www.googleapis.com/auth/classroom.coursework.me.readonly"];
+// What teachers post, for picking lectures. Everything else works without these two.
+const POSTED = { courseWorkMaterials: ["courseWorkMaterial", "https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly"], announcements: ["announcements", "https://www.googleapis.com/auth/classroom.announcements.readonly"] } as const;
 const KEEP_LATE_DAYS = 14, CHECK_EVERY = "30 minutes", MOST_PAGES = 5;
 const redirectUri = () => `${siteUrl()}/auth/classroom/callback`;
 
@@ -29,7 +31,7 @@ export function unseal(sealed: string) {
 
 // ---- talking to Google
 export const classroomUrl = (state: string) => `${place("https://accounts.google.com/o/oauth2/v2/auth", process.env.TEST_GOOGLE_AUTH_URL)}?` +
-  new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(), response_type: "code", scope: SCOPES.join(" "), state, access_type: "offline", prompt: "consent select_account" });
+  new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(), response_type: "code", scope: [...SCOPES, ...Object.values(POSTED).map(([, s]) => s)].join(" "), state, access_type: "offline", prompt: "consent select_account" });
 class Expired extends Error {}
 async function token(ask: Record<string, string>) {
   const r = await fetch(place("https://oauth2.googleapis.com/token", process.env.TEST_GOOGLE_TOKEN_URL), { method: "POST", signal: AbortSignal.timeout(10e3), body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, ...ask }) });
@@ -86,6 +88,36 @@ export async function sync(q: Query, me: string, now = Date.now()) {
   }
 }
 
+// ---- the files teachers posted, class by class, newest first. Read when someone asks to see them, and not kept.
+export type PostedFile = { id: string; title: string; post: string; at: number };
+export type PostedClass = { id: string; name: string; files: PostedFile[]; other: number; failed: boolean };
+const KINDS = /\.(\w{2,5})$/, READABLE = /^https:\/\/docs\.google\.com\/(a\/[^/]+\/)?(presentation|document)\//;
+export async function posted(q: Query, me: string): Promise<PostedClass[] | "connect" | "again" | "failed"> {
+  const [row] = await q<{ token: string; expired: boolean }>("select token, expired from classroom where user_id = $1", [me]);
+  if (!row) return "connect";
+  if (row.expired) return "again";
+  try {
+    const { access_token, scope = "" } = await token({ grant_type: "refresh_token", refresh_token: unseal(row.token) });
+    const kinds = Object.entries(POSTED).filter(([, [, s]]) => scope.split(" ").includes(s));
+    if (!kinds.length) return "again"; // connected before this existed, or the boxes weren't ticked
+    const courses = await pages("courses", { studentId: "me", courseStates: "ACTIVE" }, "courses", access_token);
+    const classes = await Promise.all(courses.map(async (c): Promise<PostedClass> => {
+      const got = await Promise.allSettled(kinds.map(([path, [list]]) => pages(`courses/${encodeURIComponent(c.id)}/${path}`, {}, list, access_token))), files = new Map<string, PostedFile>(), other = new Set<string>();
+      for (const p of got.flatMap((g) => (g.status === "fulfilled" ? g.value : []))) for (const m of p.materials ?? []) {
+        const f = m.driveFile?.driveFile, title = words(f?.title, 160), end = KINDS.exec(title)?.[1].toLowerCase(), at = Date.parse(p.creationTime ?? p.updateTime) || 0;
+        if (!f?.id || !title) continue;
+        if (!READABLE.test(f.alternateLink) && end && !["pdf", "pptx"].includes(end)) other.add(f.id); // pictures, videos, old PowerPoints
+        else if (!(files.get(f.id)?.at! >= at)) files.set(f.id, { id: String(f.id), title, post: words(p.title ?? p.text, 90), at });
+      }
+      return { id: String(c.id), name: words(c.name, 80), files: [...files.values()].sort((a, b) => b.at - a.at), other: other.size, failed: got.some((g) => g.status === "rejected") };
+    }));
+    return classes.sort((a, b) => (b.files[0]?.at ?? 0) - (a.files[0]?.at ?? 0));
+  } catch (e) {
+    if (e instanceof Expired) { await q("update classroom set expired = true where user_id = $1", [me]); return "again"; }
+    console.error("[classroom]", (e as Error).message); return "failed";
+  }
+}
+
 // ---- connecting
 export async function connect(q: Query, me: string, code: string): Promise<"connected" | "unticked"> {
   const t = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri() }), given = (t.scope ?? "").split(" ");
@@ -109,7 +141,10 @@ export async function disconnect(q: Query, me: string) {
 }
 export const linkOf = async (q: Query, me: string): Promise<LinkState | undefined> => (await q<LinkState>("select (extract(epoch from checked_at) * 1000)::float8 as checked, expired from classroom where user_id = $1", [me]))[0];
 export const isStale = async (q: Query, me: string) => (await q(`select 1 from classroom where user_id = $1 and not expired and (checked_at is null or checked_at < now() - interval '${CHECK_EVERY}')`, [me])).length > 0;
-export const homeworkOf = (q: Query, me: string) => q<Homework>("select course_id || '/' || id as id, course, title, link, (extract(epoch from due_at) * 1000)::float8 as due from homework where user_id = $1 order by due_at, title", [me]);
+export const homeworkOf = (q: Query, me: string) => q<Homework>("select course_id || '/' || id as id, course, title, link, (extract(epoch from due_at) * 1000)::float8 as due from homework where user_id = $1 and not hidden order by due_at, title", [me]);
+export const hideWork = (q: Query, me: string, id: string) => q("update homework set hidden = true where user_id = $1 and course_id || '/' || id = $2", [me, id]);
+export const showWork = (q: Query, me: string) => q("update homework set hidden = false where user_id = $1", [me]);
+export const hiddenWork = async (q: Query, me: string) => (await q<{ n: number }>("select count(*)::int as n from homework where user_id = $1 and hidden", [me]))[0].n;
 
 const dateIn = (zone: string, t: number) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
 export function dueText(due: number, now: number, zone: string) {

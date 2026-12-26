@@ -15,6 +15,9 @@ function StartTimer({ item, timer }: { item: Item; timer?: string }) { // timer:
   return <form action={act} className="timing"><input type="hidden" name="goal" value={item.id} />{state?.error && <small role="alert">{state.error}</small>}<button className="small" disabled={busy}>Start timer<span className="sr"> for {item.title}</span></button></form>;
 }
 
+// The time the timer added can go too, not only what was typed in.
+const TakeOff = ({ item, day }: { item: Item; day: string }) => item.last > 0 && <form action={undoMinutes}><input type="hidden" name="id" value={item.id} /><input type="hidden" name="day" value={day} /><button className="plain">Remove last {minutesText(item.last)}<span className="sr"> of {item.title}</span></button></form>;
+
 function TickRow({ item, day, timer }: { item: Item; day: string; timer?: string }) {
   const [done, show] = useOptimistic(item.done); // shows at once, and goes back by itself if saving fails
   const [problem, setProblem] = useState<string>();
@@ -24,6 +27,7 @@ function TickRow({ item, day, timer }: { item: Item; day: string; timer?: string
         onClick={() => startTransition(async () => { show(!done); setProblem(await tick(item.id, day, !done).catch(() => "That didn't save. Check your connection and try again.")); })}>
         <Mark done={done} /><span>{item.title}</span>{item.minutes > 0 && <b className="amount">{minutesText(item.minutes)}</b>}
       </button><StartTimer item={item} timer={timer} /></div>
+      <TakeOff item={item} day={day} />
       {problem && <p className="problem" role="alert">{problem}</p>}
     </li>
   );
@@ -45,10 +49,9 @@ function StudyRow({ item, day, timer }: { item: Item; day: string; timer?: strin
           <label><span className="sr">Minutes to add to {item.title}</span><input name="minutes" type="number" inputMode="numeric" min={1} max={960} required placeholder="30" /></label>
           <button className="small" disabled={busy}>Add minutes</button>
         </form>
-        {item.by_hand > 0 && <form action={undoMinutes}><input type="hidden" name="id" value={item.id} /><input type="hidden" name="day" value={day} /><button className="plain">Undo last</button></form>}
         <StartTimer item={item} timer={timer} />
       </div>
-      {item.by_hand > 0 && <small>{minutesText(item.by_hand)} added by hand</small>}
+      {(item.by_hand > 0 || item.last > 0) && <div className="took">{item.by_hand > 0 && <small>{minutesText(item.by_hand)} added by hand</small>}<TakeOff item={item} day={day} /></div>}
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
     </li>
   );

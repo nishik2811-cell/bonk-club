@@ -34,7 +34,7 @@ function Crop({ photo, busy, done, cancel }: { photo: Photo; busy: boolean; done
     </dialog>
   );
 }
-export function Picture({ name, picture }: { name: string; picture: string | null }) {
+export function Picture({ name, picture, save: send = savePicture, remove = removePicture, note = "Anyone here can see it." }: { name: string; picture: string | null; save?: (f: FormData) => Promise<string | undefined>; remove?: () => Promise<unknown>; note?: string }) {
   const [problem, say] = useState<string>(), [photo, setPhoto] = useState<Photo | null>(null), [busy, go] = useTransition();
   const choose = async (file?: File) => {
     if (!file) return;
@@ -45,15 +45,15 @@ export function Picture({ name, picture }: { name: string; picture: string | nul
   const save = (small: Blob | null) => go(async () => {
     const f = new FormData();
     if (small) f.set("picture", small);
-    say(await savePicture(f).catch(() => "That didn't go through. Try again."));
+    say(await send(f).catch(() => "That didn't go through. Try again."));
     setPhoto(null);
   });
   return (
     <div className="picture">
       <label><Face name={name} picture={picture} /><span>{busy ? "Saving…" : picture ? "Change picture" : "Add a picture"}</span>
         <input className="sr" type="file" accept="image/*" disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} /></label>
-      {picture && !busy && <button type="button" className="plain" onClick={() => go(async () => { say(await removePicture().then(() => undefined, () => "That didn't go through. Try again.")); })}>Remove</button>}
-      <small role="status">{problem ?? (picture ? "" : "Anyone here can see it.")}</small>
+      {picture && !busy && <button type="button" className="plain" onClick={() => go(async () => { say(await remove().then(() => undefined, () => "That didn't go through. Try again.")); })}>Remove</button>}
+      <small role="status">{problem ?? (picture ? "" : note)}</small>
       {photo && createPortal(<Crop photo={photo} busy={busy} done={save} cancel={() => setPhoto(null)} />, document.body)}
     </div>
   );

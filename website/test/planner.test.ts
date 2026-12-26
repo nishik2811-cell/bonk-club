@@ -19,8 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => { globalThis.fetch = real; console.error = says; });
 const person = async () => String((await q("insert into users (name, email, email_verified_at) values ('T', $1, now()) returning id", [`a${++n}@example.com`]))[0].id);
-const want: p.PlanInput = { goal: "Physics finals", level: "", weeks: 1, days: 127, minutes: 120 };
-async function make(u: string, d = want) { const r = await ai.askForPlan(q, u, d); if (typeof r === "string") return r; await ai.draftPlan(q, r.id, d); return p.newPlan(q, u, D(0)); }
+const want: p.PlanInput = { goal: "Physics finals", level: "", span: 7, days: 127, minutes: 120 };
+async function make(u: string, d = want) { const r = await ai.askForPlan(q, u, d, D(0)); if (typeof r === "string") return r; await ai.draftPlan(q, r.id, d, D(0)); return p.newPlan(q, u, D(0)); }
 
 test("a goal becomes a draft with real sources", async () => {
   answer = () => "Sure!\n```json\n" + JSON.stringify(days(7, [1, 9, "2", 1])) + "\n```";
@@ -29,7 +29,9 @@ test("a goal becomes a draft with real sources", async () => {
   assert.deepEqual([topics[0], plan.sources], [{ topic: "T1", task: "Read", sources: [{ title: "Syllabus", url: "https://uni.example/s" }], exam: null }, [{ title: "Syllabus", url: "https://uni.example/s" }]]);
   assert.equal(calls.filter((c) => c.url.endsWith("/search")).length, 3);
   assert.equal(await p.usePlan(q, u, D(0), "friends"), true);
-  assert.match(String(await ai.askForPlan(q, u, want)), /already have a plan/);
+  assert.equal((await make(u) as p.Plan).goal, want.goal, "another one next to it"); await p.dropDraft(q, u);
+  await q("update plans set exams = true where state = 'active' and user_id = $1", [u]); assert.match(String(await ai.askForPlan(q, u, { ...want, exams: true }, D(0))), /already have a plan/);
+  await q("insert into plans (user_id, goal, weeks, days, minutes, state, created_at) select $1, 'More', 1, 127, 60, 'active', now() - interval '40 days' from generate_series(1, 4)", [u]); assert.match(String(await ai.askForPlan(q, u, want, D(0))), /5 plans going/);
 });
 test("a few missing days are filled, a bad answer is asked for once more, then it says so", async () => {
   answer = () => days(6);
@@ -49,15 +51,15 @@ test("three new plans in 30 days, and failed ones don't use them up", async () =
   assert.match(String(await make(u)), /3 new plans/);
 });
 test("only one is written at a time, and one that never came back can be tried again", async () => {
-  const u = await person(); await ai.askForPlan(q, u, want);
-  assert.match(String(await ai.askForPlan(q, u, want)), /already being written/);
+  const u = await person(); await ai.askForPlan(q, u, want, D(0));
+  assert.match(String(await ai.askForPlan(q, u, want, D(0))), /already being written/);
   await q("update plans set created_at = now() - interval '7 minutes' where user_id = $1", [u]);
   assert.equal((await p.newPlan(q, u, D(0)))!.state, "failed");
   answer = () => days(7); assert.equal(((await make(u)) as p.Plan).state, "draft");
 });
 test("fewer topics keeps what's done and makes the rest fit", async () => {
   answer = (b) => days(Number(/exactly (\d+) days/.exec(b.messages[1].content)![1]));
-  const u = await person(); await make(u, { ...want, weeks: 2 }); await p.usePlan(q, u, D(0), "friends");
+  const u = await person(); await make(u, { ...want, span: 14 }); await p.usePlan(q, u, D(0), "friends");
   assert.equal(await ai.startTrim(q, u, D(0)), false, "it still fits");
   await q("insert into sessions (goal_id, day, added_minutes) select id, $2::date, 100 from goals where user_id = $1", [u, D(0)]);
   await p.settle(q, u, D(8));

@@ -15,7 +15,7 @@ export default function Privacy() {
 
         <h2>What it keeps</h2>
         <ul>
-          <li>Your name, username, email address and time zone, and a profile picture if you add one. The original photo never leaves your device, only a small copy without its location. If you use a password, only a scrambled version that can't be turned back into it.</li>
+          <li>Your name, username, email address and time zone, and a profile picture if you add one. The original photo never leaves your device, only a small copy without its location. A group's icon works the same way. If you use a password, only a scrambled version that can't be turned back into it.</li>
           <li>What you do here: goals, study time, plans, badges, stories, friends, groups and hits.</li>
           <li>If you turn on notifications, the address your browser gives for that device. Turning them off or signing out there deletes it.</li>
           <li>One cookie that keeps you signed in for up to 90 days.</li>
@@ -32,9 +32,10 @@ export default function Privacy() {
         <h2>If you use Google</h2>
         <ul>
           <li>Signing in gives {APP} your name, your email address and an ID number for your Google account.</li>
-          <li>Connecting Google Classroom is optional and read-only. It reads your classes, your coursework and whether you've handed it in, only to show you what's due.</li>
+          <li>Connecting Google Classroom is optional and read-only. It reads your classes, your coursework and whether you've handed it in, only to show you what's due. If you allow it, it also reads what your teachers posted, so you can pick lectures by class. That list is only shown to you and isn't kept.</li>
           <li>It keeps the class, title, link and due date of work that's still open, and an encrypted key to check for more. Other members can't see any of it.</li>
-          <li>What comes from Google is never used for ads, sold, or given to the AI planner.</li>
+          <li>Adding a lecture from Google Drive is optional. You pick the files in Google's own window, and {APP} can only open those. They're read on your device, like any lecture you add to the planner, and the key for them isn't kept.</li>
+          <li>What comes from Google is never used for ads or sold. The AI planner gets none of it, except the lectures you pick yourself: their names, their length and a few words from each page.</li>
           <li>Disconnect Classroom on your profile and all of that is deleted. You can also take access back in your <a href="https://myaccount.google.com/connections">Google account</a>.</li>
         </ul>
 
@@ -42,7 +43,7 @@ export default function Privacy() {
         <ul>
           <li>Vercel runs the site, Neon holds the database and Gmail sends the emails.</li>
           <li>Notifications go through whoever makes your browser, like Google, Apple or Mozilla. They&apos;re encrypted, so only your device can read them.</li>
-          <li>If you use the AI planner, your goal goes to Tavily, which searches the web. For exams that's your subjects and what you're studying. Your goal, your level, your times, your exams with their dates and what you find hard, and the topics in your plan go to NVIDIA, which writes it. Your name and email address don't.</li>
+          <li>If you use the AI planner, your goal goes to Tavily, which searches the web. For exams that's your subjects and what you're studying. Your goal, your level, your times, your exams with their dates and what you find hard, and the topics in your plan go to NVIDIA, which writes it. So does what you tell the planner in its chat, and it may look something up at Tavily to answer. The chat is kept with your plan, and only you can see it. So that a plan leaves room for the rest of your days, the names and times of your goals, to-dos and exams go along, and how long your classes are. Lecture files you add are read on your device: their names, their length and a few words from each page go to NVIDIA and are kept with your plan, and the files themselves aren't. Nothing from Google Classroom goes along. Your name and email address don't.</li>
           <li>If you upload a photo of your timetable, the photo and your batch go to NVIDIA to be read. The photo isn't kept here. Only you can see your timetable.</li>
           <li>Only you can see your calendar, your exams and your to-do list.</li>
         </ul>

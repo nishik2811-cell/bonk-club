@@ -15,7 +15,7 @@ import { query } from "@/lib/db";
 import { dayItems, myGoals } from "@/lib/goals";
 import { friendsNow } from "@/lib/friends";
 import { award, BADGES, badgesOf, facts } from "@/lib/profile";
-import { activePlan, topicsOf } from "@/lib/plan";
+import { activePlans, topicsOf } from "@/lib/plan";
 import { progress } from "@/lib/progress";
 import { me } from "@/lib/session";
 import { timerNow } from "@/lib/timer";
@@ -27,9 +27,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   if (!person) redirect("/sign-in");
   const today = dayFor(person.time_zone), before = addDays(today, -1);
   await award(query, person.id, await facts(query, person.id, person.time_zone));
-  const [items, earlier, goals, [mine], friends, badges, plan, classes, { timer }] = await Promise.all([dayItems(query, person.id, today), dayItems(query, person.id, before), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), badgesOf(query, person.id), activePlan(query, person.id, today), timetableOf(query, person.id), timerNow(query, person.id)]);
+  const [items, earlier, goals, [mine], friends, badges, plans, classes, { timer }] = await Promise.all([dayItems(query, person.id, today), dayItems(query, person.id, before), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), badgesOf(query, person.id), activePlans(query, person.id, today), timetableOf(query, person.id), timerNow(query, person.id)]);
   const [todos, exams] = await Promise.all([todosOf(query, person.id, today), examsOf(query, person.id, today)]);
-  const topics = plan ? await topicsOf(query, plan.id) : [];
+  const topics = await Promise.all(plans.map((p) => topicsOf(query, p.id)));
   const now = minutes(new Intl.DateTimeFormat("en-GB", { timeZone: person.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()));
   const fresh = badges.filter((b) => b.fresh).at(-1)?.badge;
   const done = items.filter((i) => i.done).length, doneBefore = earlier.filter((i) => i.done).length;
@@ -41,7 +41,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       {top}
       <section className="page">
         {items.length > 0 && <DayList items={items} day={today} timer={timer?.state === "studying" || timer?.state === "paused" ? timer.goal_id : ""} />}
-        {plan && <PlanToday plan={plan} topics={topics} today={today} link />}
+        {plans.map((p, i) => <PlanToday key={p.id} plan={p} topics={topics[i]} today={today} link={plans.length > 1 ? `Plan: ${p.goal}` : "From your plan"} />)}
         {!items.length && (goals.length ? <p>Enjoy the day off. Days with nothing set don't break your streak.</p> : <p>Start with one thing you want to keep up. <Link href="/goals">Add your first goal</Link></p>)}
         <h2 className="tag soft">To do</h2>
         <Todos todos={todos} today={today} />

@@ -1,22 +1,25 @@
 "use client";
 import Link from "next/link";
 import { startTransition, useActionState, useRef, useState, useTransition } from "react";
-import { askIn, joinGroup, leaveGroup, makeGroup, takeOut } from "../group-actions";
-import { MOST_PEOPLE, type GroupRow, type Member } from "@/lib/groups";
+import { askIn, joinGroup, leaveGroup, makeGroup, removeGroup, saveGroup, saveIcon, setAdmin, takeOut } from "../group-actions";
+import { Picture } from "../profile/picture";
+import { Face } from "../stories";
+import { MOST_PEOPLE, type Group, type GroupRow } from "@/lib/groups";
+import { isBot } from "@/lib/named";
 
 const list = (names: string[]) => new Intl.ListFormat("en").format(names);
 const withWhom = (people: string[]) => (people.length ? `With ${list(people)}` : "Only you so far");
 const SEEN = "Everyone in a group sees what you show your friends, including people who join later. Anything set to “Only me” stays hidden.";
 
 export const GroupList = ({ groups, open }: { groups: GroupRow[]; open?: string }) => (
-  <ul className="friends">{groups.map((g) => <li key={g.id} className="group"><Link href={g.id === open ? "/friends" : `/friends?group=${g.id}`} scroll={false} aria-expanded={g.id === open}><span><b>{g.name}</b><small>{withWhom(g.people)}</small></span></Link></li>)}</ul>
+  <ul className="friends">{groups.map((g) => <li key={g.id} className="group"><Link href={g.id === open ? "/friends" : `/friends?group=${g.id}`} scroll={false} aria-expanded={g.id === open}><Face name={g.name} picture={g.picture} /><span><b>{g.name}</b><small>{withWhom(g.people)}</small></span></Link></li>)}</ul>
 );
 export function GroupInvites({ groups }: { groups: GroupRow[] }) {
   const [busy, go] = useTransition();
   return (
     <>
       <ul className="friends">{groups.map((g) => (
-        <li key={g.id}><div><b>{g.name}</b><small>{withWhom(g.people)}</small></div>
+        <li key={g.id}><Face name={g.name} picture={g.picture} /><div className="asked"><b>{g.name}</b><small>{withWhom(g.people)}</small></div>
           <span className="weapons"><button type="button" className="small strong" disabled={busy} aria-label={`Join ${g.name}`} onClick={() => go(() => joinGroup(g.id))}>Join</button><button type="button" className="small" disabled={busy} aria-label={`No thanks to ${g.name}`} onClick={() => go(() => leaveGroup(g.id))}>No thanks</button></span></li>
       ))}</ul>
       <p className="quiet">{SEEN}</p>
@@ -56,22 +59,43 @@ export function MakeGroup({ friends }: { friends: Pal[] }) {
     </details>
   );
 }
-// For whoever runs it: ask more friends in, or take someone out.
-export function ChangeGroup({ id, people, friends, room }: { id: string; people: Member[]; friends: Pal[]; room: number }) {
-  const [state, act, busy] = useActionState(askIn, undefined), [asking, ask] = useState<string>(), [going, go] = useTransition();
+const ROLE = { runs: "Runs it", admin: "Admin" };
+// Everyone sees who's in it and who the admins are. What else is here depends on what you're allowed to do.
+export function GroupPeople({ group, me, friends, room }: { group: Group; me: string; friends: Pal[]; room: number }) {
+  const { id, owns, runs, may_add, people } = group, [state, act, busy] = useActionState(askIn, undefined), [asking, ask] = useState<string>(), [going, go] = useTransition();
   return (
-    <details className="add"><summary>Change who's in it</summary>
-      {room < 1 ? <p className="quiet">The group is full.</p> : friends.length > 0 && <form action={act} key={state?.saved}><input type="hidden" name="id" value={id} /><Pick friends={friends} room={room} />{state?.error && <p className="problem" role="alert">{state.error}</p>}<div className="send"><button className="small" disabled={busy}>Ask them to join</button></div></form>}
+    <details className="add"><summary>People and admins</summary>
+      {may_add && (room < 1 ? <p className="quiet">The group is full.</p> : friends.length > 0 ? <form action={act} key={state?.saved}><input type="hidden" name="id" value={id} /><Pick friends={friends} room={room} />{state?.error && <p className="problem" role="alert">{state.error}</p>}<div className="send"><button className="small" disabled={busy}>Ask them to join</button></div></form> : <p className="quiet">All your friends are in it already.</p>)}
       <ul className="people">{people.map((p) => (
-        <li key={p.id}><span>{p.name}</span>{!p.joined && <small>Hasn't answered yet</small>}
-          {asking !== p.id ? <button className="plain" type="button" onClick={() => ask(p.id)} aria-label={`Take ${p.name} out`}>Take out</button>
-            : <div className="sure"><p>Take {p.name} out of the group? They aren't told.</p><button className="small danger" type="button" disabled={going} onClick={() => go(() => takeOut(id, p.id))}>Take out</button><button className="plain" type="button" autoFocus onClick={() => ask(undefined)}>Keep them</button></div>}
+        <li key={p.id}><span>{p.name}{p.id === me && " (you)"}</span>{(p.role || !p.joined) && <small>{p.role ? ROLE[p.role] : "Hasn't answered yet"}</small>}
+          {asking === p.id ? <div className="sure"><p>Take {p.name} out of the group? They aren't told.</p><button className="small danger" type="button" disabled={going} onClick={() => go(() => takeOut(id, p.id))}>Take out</button><button className="plain" type="button" autoFocus onClick={() => ask(undefined)}>Keep them</button></div>
+            : p.id !== me && <span className="can">
+              {owns && p.joined && !isBot(p.username) && <button className="plain" type="button" disabled={going} onClick={() => go(() => setAdmin(id, p.id, p.role !== "admin"))}>{p.role === "admin" ? "Stop being admin" : "Make admin"}<span className="sr">: {p.name}</span></button>}
+              {(owns || (runs && !p.role)) && <button className="plain" type="button" onClick={() => ask(p.id)} aria-label={`Take ${p.name} out`}>Take out</button>}</span>}
         </li>))}</ul>
+      <p className="quiet">{group.adds === "all" ? "Everyone here can add people. Only admins can take someone out." : "Only admins can add people or take someone out."}</p>
     </details>
   );
 }
-export function Leave({ id, alone }: { id: string; alone: boolean }) {
-  const [asking, ask] = useState(false), [busy, go] = useTransition();
-  if (!asking) return <button className="plain" type="button" onClick={() => ask(true)}>Leave group</button>;
+export function GroupSettings({ group }: { group: Group }) {
+  const [state, act, busy] = useActionState(saveGroup, undefined), { id, name, picture, adds } = group;
+  return (
+    <details className="add"><summary>Name, icon and permissions</summary>
+      <Picture name={name} picture={picture} save={(f) => saveIcon(id, f)} remove={() => saveIcon(id, null)} note="Everyone in the group sees it." />
+      <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
+        <input type="hidden" name="id" value={id} />
+        <label><span>Name</span><input name="name" required maxLength={40} defaultValue={name} autoComplete="off" /></label>
+        <fieldset><legend>Who can add people?</legend><div className="choices">{([["admins", "Only admins"], ["all", "Everyone in it"]] as const).map(([v, says]) => <label key={v}><input type="radio" name="adds" value={v} defaultChecked={v === adds} /><span>{says}</span></label>)}</div><small>Either way, people can only add their own friends, and only admins can take someone out.</small></fieldset>
+        {state?.error && <p className="problem" role="alert">{state.error}</p>}
+        <div className="send"><button className="small" disabled={busy}>Save</button>{state?.saved && <small role="status">Saved.</small>}</div>
+      </form>
+    </details>
+  );
+}
+// Whoever runs it can also delete it for everyone.
+export function Leave({ id, alone, owns }: { id: string; alone: boolean; owns: boolean }) {
+  const [asking, ask] = useState<"leave" | "delete" | false>(false), [busy, go] = useTransition();
+  if (!asking) return <><button className="plain" type="button" onClick={() => ask("leave")}>Leave group</button>{owns && !alone && <button className="plain warn" type="button" onClick={() => ask("delete")}>Delete group</button>}</>;
+  if (asking === "delete") return <div className="sure"><p>Delete this group for everyone in it? Its points and board go for good. Everyone keeps their own study time.</p><button className="small danger" type="button" disabled={busy} onClick={() => go(() => removeGroup(id))}>Delete group</button><button className="plain" type="button" autoFocus onClick={() => ask(false)}>Keep it</button></div>;
   return <div className="sure"><p>{alone ? "Nobody else has joined, so the group goes away for good." : "You and anyone here who isn't your friend stop seeing each other's progress. Someone has to ask you to get back in."}</p><button className="small danger" type="button" disabled={busy} onClick={() => go(() => leaveGroup(id))}>Leave group</button><button className="plain" type="button" autoFocus onClick={() => ask(false)}>Stay</button></div>;
 }

@@ -63,7 +63,7 @@ export function SignInForm({ google, problem, notch }: { google: boolean; proble
   if (state?.sent) return <Sent to={state.sent} link={state.devLink}>Confirm your address first, then you're in.</Sent>;
   return (
     <>
-      <h1>{notch ? "Sign in to connect the notch" : "Welcome back"}</h1>
+      <h1>{notch ? "Sign in to connect Desk Cat" : "Welcome back"}</h1>
       {google && <Google timeZone={timeZone} />}
       <form action={act}>
         <Field label="Email" name="email" type="email" required autoComplete="email" defaultValue={state?.email} />
@@ -73,7 +73,7 @@ export function SignInForm({ google, problem, notch }: { google: boolean; proble
         <button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
       <p className="quiet"><Link href="/forgot">Forgot your password?</Link></p>
-      {notch && google && <p className="quiet">If you use Google, press Connect in the notch again once you're in.</p>}
+      {notch && google && <p className="quiet">If you use Google, press Connect on Desk Cat again once you're in.</p>}
       <p className="quiet">New here? <Link href="/join">Sign up</Link></p>
       <p className="quiet"><Link href="/privacy">Privacy</Link> · <a href={`mailto:${MAIL}`}>Email us</a></p>
     </>

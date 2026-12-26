@@ -5,9 +5,9 @@ import { addDays, weekday } from "./days.ts";
 import { may, type Sees } from "./sees.ts";
 
 export type GoalInput = { title: string; days: number; targetMinutes: number | null; sees?: Sees };
-export type Goal = { sees: Sees; id: string; title: string; days: number; target_minutes: number | null; ends_on: string | null; is_new: boolean; planned: boolean;
+export type Goal = { sees: Sees; id: string; line: string; title: string; days: number; target_minutes: number | null; ends_on: string | null; is_new: boolean; planned: boolean;
   next: { days: number; target_minutes: number | null } | null };
-export type Item = { id: string; title: string; target_minutes: number | null; minutes: number; by_hand: number; done: boolean };
+export type Item = { id: string; title: string; target_minutes: number | null; minutes: number; by_hand: number; last: number; done: boolean }; // last: the newest bit of time, which can be removed
 
 export const MOST_GOALS = 20, MOST_MINUTES = 16 * 60;
 
@@ -27,7 +27,7 @@ const PLANNED = "exists (select 1 from plans p where p.goal_id = coalesce(g.line
 const LIVE = "g.starts_on <= $2::date and (g.ends_on is null or g.ends_on >= $2::date)";
 
 export const myGoals = (q: Query, userId: string, today: string) => q<Goal>(
-  `select g.id::text, g.title, g.days, g.target_minutes, g.sees, g.ends_on::text, (g.line is null and g.starts_on = $2::date) as is_new, ${PLANNED} as planned,
+  `select g.id::text, coalesce(g.line, g.id)::text as line, g.title, g.days, g.target_minutes, g.sees, g.ends_on::text, (g.line is null and g.starts_on = $2::date) as is_new, ${PLANNED} as planned,
      (select json_build_object('days', n.days, 'target_minutes', n.target_minutes) from goals n where n.line = coalesce(g.line, g.id) and n.starts_on > $2::date) as next
    from goals g where g.user_id = $1 and ${LIVE} order by g.target_minutes is null, coalesce(g.line, g.id)`, [userId, today]);
 
@@ -82,11 +82,16 @@ export async function dayItems(q: Query, userId: string, day: string, viewer = u
   const rows = await q<Omit<Item, "done"> & { ticked: boolean }>(
     `select g.id::text, g.title, g.target_minutes, exists (select 1 from checkins c where c.goal_id = g.id and c.day = $2::date) as ticked,
        coalesce((select sum(seconds) / 60 from timed s where s.goal_id = g.id and s.day = $2::date), 0)::int as minutes,
-       coalesce((select sum(added_minutes) from sessions s where s.goal_id = g.id and s.day = $2::date and s.added_minutes is not null), 0)::int as by_hand
+       coalesce((select sum(added_minutes) from sessions s where s.goal_id = g.id and s.day = $2::date and s.added_minutes is not null), 0)::int as by_hand,
+       coalesce((select minutes from (${LAST}) x), 0)::int as last
      from goals g where g.user_id = $1 and ${LIVE} and g.days & $3::int > 0 and ${may("g.user_id", "g.sees", "$4::bigint")} order by g.target_minutes is null, coalesce(g.line, g.id)`,
     [userId, day, 1 << weekday(day), viewer]);
   return rows.map(({ ticked, ...r }) => ({ ...r, done: r.target_minutes ? r.minutes >= r.target_minutes : ticked }));
 }
+
+// The newest bit of time on a goal's day, typed in or timed. Not the round the clock is still on.
+const LAST = `select s.id, coalesce(s.added_minutes, ceil(least(s.planned_minutes * 60, greatest(1, extract(epoch from coalesce(s.ended_at, s.paused_at, now()) - s.started_at) - s.paused_seconds)) / 60))::int as minutes from sessions s where s.goal_id = g.id and s.day = $2::date
+  and (s.added_minutes is not null or s.ended_at is not null or s.started_at < now() - interval '6 hours' or exists (select 1 from sessions n where n.user_id = s.user_id and n.started_at > s.started_at)) order by s.id desc limit 1`;
 
 // Only today and yesterday can still be filled in, and only for a goal that was set for that day.
 const open = (today: string, day: string) => day === today || day === addDays(today, -1);
@@ -111,7 +116,6 @@ export async function addMinutes(q: Query, userId: string, today: string, day: s
 }
 export async function undoMinutes(q: Query, userId: string, today: string, day: string, id: string) {
   if (!open(today, day)) return false;
-  const gone = await q(`delete from sessions where id = (select s.id from sessions s join goals g on g.id = s.goal_id
-    where g.user_id = $1 and g.id = $2 and s.day = $3::date and s.added_minutes is not null order by s.id desc limit 1) returning id`, [userId, id, day]);
+  const gone = await q(`delete from sessions where id = (select x.id from goals g cross join lateral (${LAST}) x where g.user_id = $1 and g.id = $3) returning id`, [userId, day, id]);
   return gone.length > 0;
 }

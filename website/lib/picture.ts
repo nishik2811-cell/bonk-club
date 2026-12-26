@@ -12,10 +12,11 @@ export function isPicture(b: Uint8Array) {
     if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return b[i + 5] * 256 + b[i + 6] === SIDE && b[i + 7] * 256 + b[i + 8] === SIDE;
   return false;
 }
+export const newKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("base64url");
 export async function savePicture(q: Query, me: string, image: Uint8Array) {
   if (!isPicture(image)) return false;
-  await q("insert into pictures (user_id, key, image) values ($1, $2, $3) on conflict (user_id) do update set key = excluded.key, image = excluded.image", [me, Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("base64url"), image]);
+  await q("insert into pictures (user_id, key, image) values ($1, $2, $3) on conflict (user_id) do update set key = excluded.key, image = excluded.image", [me, newKey(), image]);
   return true;
 }
 export const removePicture = (q: Query, me: string) => q("delete from pictures where user_id = $1", [me]);
-export const pictureBy = async (q: Query, key: string): Promise<Uint8Array | undefined> => (await q<{ image: Uint8Array }>("select image from pictures where key = $1", [key]))[0]?.image;
+export const pictureBy = async (q: Query, key: string): Promise<Uint8Array | undefined> => (await q<{ image: Uint8Array }>("select image from pictures where key = $1 union all select picture from study_groups where picture_key = $1", [key]))[0]?.image;

@@ -346,7 +346,7 @@ $("end").onclick = () => { if (!picking) return window.notch?.close(); picking =
 $("pin").setAttribute("aria-pressed", pinned);
 $("pin").onclick = () => { pinned = !pinned; $("pin").setAttribute("aria-pressed", pinned); try { localStorage.setItem("pin", pinned ? "1" : ""); } catch {} };
 $("update").onclick = () => window.notch?.update();
-window.notch?.onUpdate((version) => { $("update").hidden = !version; $("update").title = `Version ${version} is out`; });
+window.notch?.onUpdate((version, done) => { const b = $("update"); b.hidden = !version; b.disabled = done >= 0; b.textContent = done >= 0 ? (done < 99 ? `${done}%` : "Installing") : "Update"; b.title = done >= 0 ? `Updating to ${version}. It opens again by itself` : `Version ${version} is out`; });
 
 // ---- seasons
 const NAMES = ["winter", "autumn", "rain", "summer", "spring", "music"];

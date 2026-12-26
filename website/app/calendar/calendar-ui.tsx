@@ -1,10 +1,11 @@
 "use client";
+import { LectureBox, useLectures } from "../planner/lectures";
 import { startTransition, useActionState, useEffect, useOptimistic, useState } from "react";
 import { addTodo, makeExamPlan, moveTodo, paintTodo, removeExam, removeTodo, saveExam, tickTodo } from "../calendar-actions";
 import { Mark } from "../day-list";
 import { shortDay } from "../planner/parts";
 import type { Exam, Todo } from "@/lib/calendar";
-import { EVERY_DAY, WEEKDAYS } from "@/lib/days";
+import { daysText, EVERY_DAY, weekday, WEEKDAYS } from "@/lib/days";
 import { COLORS } from "@/lib/named";
 
 const FEELS = [[3, "Hard"], [2, "Okay"], [1, "Easy"]] as const;
@@ -44,7 +45,7 @@ export function ExamList({ exams }: { exams: (Exam & { when: string })[] }) {
 // Everything the planner needs to know about someone's exams, asked in one go.
 export function ExamPlanForm({ exams, start }: { exams: Exam[]; start?: { level?: string; days?: number; minutes?: number } }) {
   const [state, act, busy] = useActionState(makeExamPlan, undefined), [rows, set] = useState<{ n: number; exam?: Exam }[]>(exams.length ? exams.map((exam, n) => ({ n, exam })) : [{ n: 0 }]);
-  const minutes = start?.minutes ?? 180, days = start?.days ?? EVERY_DAY;
+  const files = useLectures(), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY;
   return (
     <form className="goal-form" onSubmit={submit(act)}>
       <label><span>What are you studying?</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="BTech CSE, 3rd semester" autoComplete="off" /></label>
@@ -55,40 +56,47 @@ export function ExamPlanForm({ exams, start }: { exams: Exam[]; start?: { level?
           <ExamBoxes exam={exam} n={n} />
         </section>))}
       {rows.length < 12 && <button type="button" className="small" onClick={() => set([...rows, { n: Math.max(...rows.map((r) => r.n)) + 1 }])}>Add another exam</button>}
-      <fieldset><legend>The most time you have in a day</legend><div className="length">
-        <label><input name="hours" type="number" inputMode="numeric" min={0} max={16} defaultValue={Math.floor(minutes / 60)} /><span>hours</span></label>
-        <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes % 60} /><span>minutes</span></label></div></fieldset>
+      <LectureBox files={files} />
+      <fieldset><legend>The most time you have in a day (optional)</legend><div className="length">
+        <label><input name="hours" type="number" inputMode="numeric" min={0} max={16} defaultValue={minutes && Math.floor(minutes / 60)} /><span>hours</span></label>
+        <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes && minutes % 60} /><span>minutes</span></label></div><small>Leave it empty and the planner tells you how long to study each day.</small></fieldset>
       <fieldset><legend>Which days can you study?</legend><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="day" value={i} defaultChecked={Boolean(days & (1 << i))} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>
       <small>What you type goes to a search service and an AI, so leave out names and anything private.</small>
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
-      <button disabled={busy}>{busy ? "Starting…" : "Plan my exams"}</button>
+      <button disabled={busy || files.reading}>{busy ? "Starting…" : "Plan my exams"}</button>
     </form>
   );
 }
 
 function TodoRow({ todo, today }: { todo: Todo; today: string }) {
-  const [done, show] = useOptimistic(todo.done), [color, paint] = useOptimistic(todo.color), [problem, setProblem] = useState(false);
-  const late = !done && todo.day !== null && todo.day < today;
+  const [done, show] = useOptimistic(todo.done), [color, paint] = useOptimistic(todo.color), [problem, setProblem] = useState(false), [asking, ask] = useState(false);
+  const late = !done && !todo.days && todo.day !== null && todo.day < today;
   const save = (what: () => Promise<void>) => startTransition(async () => { setProblem(!(await what().then(() => true, () => false))); });
   return (
     <li className={done ? "done" : undefined}>
-      <div className="tick-row"><button type="button" className="row" role="checkbox" aria-checked={done} data-cursor={done ? "UNDO" : "TICK IT OFF"} onClick={() => startTransition(async () => { show(!done); setProblem(!(await tickTodo(todo.id, !done).then(() => true, () => false))); })}><Mark done={done} /><span>{todo.title}</span></button>
-        <span className="todo-more">{!done && <button type="button" className="plain" aria-label={`Colour of ${todo.title}: ${color}. Press for the next one`} data-cursor="NEXT COLOUR" onClick={() => startTransition(async () => { const next = COLORS[(COLORS.indexOf(color) + 1) % COLORS.length]; paint(next); setProblem(!(await paintTodo(todo.id, next).then(() => true, () => false))); })}><i className={`tint c-${color}`} /></button>}{!done && <label className={late ? "warn" : undefined}><span className="sr">Date for {todo.title}</span><input type="date" defaultValue={todo.day ?? ""} onBlur={(e) => { const day = e.target.value; if (day !== (todo.day ?? "")) save(() => moveTodo(todo.id, day)); }} /></label>}
-          <button type="button" className="plain" aria-label={`Remove ${todo.title}`} onClick={() => save(() => removeTodo(todo.id))}>✕</button></span></div>
+      <div className="tick-row"><button type="button" className="row" role="checkbox" aria-checked={done} data-cursor={done ? "UNDO" : "TICK IT OFF"} onClick={() => startTransition(async () => { show(!done); setProblem(!(await tickTodo(todo.id, !done, todo.day).then(() => true, () => false))); })}><Mark done={done} /><span>{todo.title}</span></button>
+        <span className="todo-more">{!done && <button type="button" className="plain" aria-label={`Colour of ${todo.title}: ${color}. Press for the next one`} data-cursor="NEXT COLOUR" onClick={() => startTransition(async () => { const next = COLORS[(COLORS.indexOf(color) + 1) % COLORS.length]; paint(next); setProblem(!(await paintTodo(todo.id, next).then(() => true, () => false))); })}><i className={`tint c-${color}`} /></button>}{todo.days > 0 && <small>{daysText(todo.days)}</small>}{!done && !todo.days && <label className={late ? "warn" : undefined}><span className="sr">Date for {todo.title}</span><input type="date" defaultValue={todo.day ?? ""} onBlur={(e) => { const day = e.target.value; if (day !== (todo.day ?? "")) save(() => moveTodo(todo.id, day)); }} /></label>}
+          <button type="button" className="plain" aria-label={`Delete ${todo.title}`} aria-expanded={todo.days ? asking : undefined} onClick={() => (todo.days ? ask(!asking) : save(() => removeTodo(todo.id)))}>Delete</button></span></div>
+      {asking && <div className="sure"><p>It comes back every week. Delete which ones?</p>
+        <button type="button" className="small" autoFocus onClick={() => save(() => removeTodo(todo.id, todo.day))}>Only {shortDay(todo.day!)}</button><button type="button" className="small" onClick={() => save(() => removeTodo(todo.id, todo.day, true))}>This and later ones</button><button type="button" className="small danger" onClick={() => save(() => removeTodo(todo.id))}>All of them</button><button type="button" className="plain" onClick={() => ask(false)}>Keep it</button></div>}
       {late && <small className="warn">Was for {shortDay(todo.day!)}</small>}
       {problem && <p className="problem" role="alert">That didn&apos;t save. Check your connection and try again.</p>}
     </li>
   );
 }
 export function Todos({ todos, today, day }: { todos: Todo[]; today: string; day?: string }) {
-  const [state, act, busy] = useActionState(addTodo, undefined);
+  const [state, act, busy] = useActionState(addTodo, undefined), [repeat, set] = useState(false), on = weekday(day ?? today);
+  useEffect(() => { if (state?.saved) set(false); }, [state?.saved]);
   return <>
     {todos.length > 0 && <ul className="day">{todos.map((t) => <TodoRow key={`${t.id} ${t.day}`} todo={t} today={today} />)}</ul>}
     <form className="todo-add" key={state?.saved} onSubmit={submit(act)}>
       <label><span className="sr">Something to do</span><input name="title" required maxLength={120} placeholder="Submit the lab file" autoComplete="off" autoFocus={Boolean(state?.saved)} /></label>
       {day ? <input type="hidden" name="day" value={day} /> : <label><span className="sr">Date (optional)</span><input name="day" type="date" /></label>}
+      <button type="button" className="plain" aria-expanded={repeat} onClick={() => set(!repeat)}>{repeat ? "Just once" : "Repeat"}</button>
       <button className="small" disabled={busy}>Add</button>
+      {repeat && <fieldset className="every"><legend>Every week on</legend><input type="hidden" name="repeats" value="1" /><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="repeat" value={i} defaultChecked={i === on} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>}
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      {Boolean(state?.days) && !repeat && <p className="added" role="status">Added to your calendar: {state!.days === 127 ? "every day" : `every week on ${daysText(state!.days!)}`}.</p>}
     </form>
   </>;
 }

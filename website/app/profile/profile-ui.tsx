@@ -42,7 +42,7 @@ export function SeesForm({ sees }: { sees: Sees }) {
 }
 export function Unfriend({ id, name }: { id: string; name: string }) {
   const [asking, ask] = useState(false), [busy, go] = useTransition();
-  if (!asking) return <button className="plain" type="button" onClick={() => ask(true)}>Remove friend</button>;
+  if (!asking) return <button className="plain" type="button" onClick={() => ask(true)}>Remove friend<span className="sr">: {name}</span></button>;
   return <div className="sure"><p>Stop being friends with {name}? You won't see each other's progress any more, except in a study group you're both in. They aren't told.</p><button className="small danger" type="button" disabled={busy} onClick={() => go(() => answer(id, "unfriend"))}>Remove friend</button><button className="plain" type="button" autoFocus onClick={() => ask(false)}>Stay friends</button></div>;
 }
 export function DeleteAccount({ email, handsOver }: { email: string; handsOver: boolean }) {

@@ -4,6 +4,8 @@ import { Stories } from "../stories";
 import { GroupInvites, GroupList, MakeGroup } from "../g/group-ui";
 import { Inside } from "../g/inside";
 import { startCrew } from "../group-actions";
+import { More } from "../more";
+import { Unfriend } from "../profile/profile-ui";
 import { FriendRows, InviteLink, PeopleRows, Search } from "./friends-ui";
 import { hasCrew, spareBots } from "@/lib/bots";
 import { query } from "@/lib/db";
@@ -33,7 +35,8 @@ export default async function Friends({ searchParams }: { searchParams: Promise<
         {(friends.length > 0 || mine.length > 0) && <><h2 className="tag soft">Study groups</h2>{mine.length > 0 ? <><GroupList groups={mine.slice(0, upTo)} open={open?.id} />{open && <Inside group={open} person={person} asked={days} />}{upTo < mine.length && <GroupList groups={mine.slice(upTo)} />}</> : <p className="quiet">See how everyone in a group is doing, with all of you on one graph.</p>}
           {friends.length > 0 && <MakeGroup friends={friends.map(({ id, name, username }) => ({ id, name, username })).sort((a, b) => a.name.localeCompare(b.name))} />}</>}
         {friends.length > 0 && <><h2 className="tag soft">Friends</h2><FriendRows friends={friends} rings={Object.fromEntries(stories.map((r) => [r.id, r.fresh ? "fresh" : "seen"]))} />
-          {friends.some((f) => !f.cant) && <p className="quiet">You can hit each friend once a day, while they have something unfinished and aren't studying.</p>}</>}
+          {friends.some((f) => !f.cant) && <p className="quiet">You can hit each friend once a day, while they have something unfinished and aren't studying.</p>}
+          <details className="add"><summary>Remove a friend</summary><ul className="people"><More>{friends.map((f) => <li key={f.id}><span>{f.name}</span><Unfriend id={f.id} name={f.name} /></li>)}</More></ul></details></>}
         {(bots.length > 0 || !crew) && <><h2 className="tag soft">Study bots</h2><PeopleRows people={bots.map((b) => ({ ...b, link: "none" as const }))} />
           <p className="quiet">They aren't real people. They study most days, so there's usually someone around, and one of them hits you if you slack off. Unfriend them whenever you like.</p>
           {!crew && <form action={startCrew} className="crew"><button className="small">Start a group with all three</button></form>}</>}

@@ -1,28 +1,29 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useEffect, useState, useTransition } from "react";
-import { dropDraft, giveRoom, makePlan, stopPlan, usePlan } from "../plan-actions";
+import { startTransition, useActionState, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { dropDraft, giveRoom, makePlan, stopPlan, talk, usePlan } from "../plan-actions";
 import { SeesField } from "../sees";
+import { LectureBox, useLectures } from "./lectures";
 import { shortDay } from "./parts";
 import { EVERY_DAY, minutesText, WEEKDAYS } from "@/lib/days";
+import type { Said } from "@/lib/plan-chat";
 
-const WEEKS = [1, 2, 4, 6, 8, 12];
-export type Start = { goal: string; level?: string; weeks: number; days?: number; minutes?: number };
+export type Start = { goal: string; level?: string; span: number; days?: number; minutes?: number };
 export function PlanForm({ start }: { start?: Start }) {
-  const [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes ?? 120, days = start?.days ?? EVERY_DAY;
-  const weeks = WEEKS.filter((w) => w <= (start?.weeks ?? 4)).at(-1) ?? 1;
+  const files = useLectures(), [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY, span = start?.span ?? 28, inDays = span % 7 > 0 && span < 60;
   return (
     <form className="goal-form" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
       <label><span>What do you want to get done?</span><input name="goal" required minLength={3} maxLength={200} defaultValue={start?.goal} placeholder="Finals in physics, chemistry and maths" autoComplete="off" /></label>
       <label><span>Where are you now? (optional)</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="Halfway through the physics book" autoComplete="off" /></label>
-      <fieldset><legend>How many weeks?</legend><div className="choices days">{WEEKS.map((w) => <label key={w}><input type="radio" name="weeks" value={w} defaultChecked={w === weeks} /><span>{w}</span></label>)}</div></fieldset>
-      <fieldset><legend>The most time you have in a day</legend><div className="length">
-        <label><input name="hours" type="number" inputMode="numeric" min={0} max={16} defaultValue={Math.floor(minutes / 60)} /><span>hours</span></label>
-        <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes % 60} /><span>minutes</span></label></div></fieldset>
+      <LectureBox files={files} />
+      <fieldset><legend>How long do you have?</legend><div className="length"><input name="long" type="number" inputMode="numeric" required min={1} max={366} defaultValue={inDays ? span : Math.min(52, Math.ceil(span / 7))} aria-label="How long" /><select name="unit" aria-label="Days, weeks or months" defaultValue={inDays ? "days" : "weeks"}><option>days</option><option>weeks</option><option>months</option></select></div><small>Only a day or two left? That works too: each day gets a few short sittings.</small></fieldset>
+      <fieldset><legend>The most time you have in a day (optional)</legend><div className="length">
+        <label><input name="hours" type="number" inputMode="numeric" min={0} max={16} defaultValue={minutes && Math.floor(minutes / 60)} /><span>hours</span></label>
+        <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes && minutes % 60} /><span>minutes</span></label></div><small>Leave it empty and the planner tells you how long to study each day.</small></fieldset>
       <fieldset><legend>Which days?</legend><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="day" value={i} defaultChecked={Boolean(days & (1 << i))} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>
       <small>What you type goes to a search service and an AI, so leave out names and anything private.</small>
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
-      <button type="submit" disabled={busy}>{busy ? "Starting…" : "Research and write my plan"}</button>
+      <button type="submit" disabled={busy || files.reading}>{busy ? "Starting…" : "Research and write my plan"}</button>
     </form>
   );
 }
@@ -32,19 +33,47 @@ export function Waiting({ children }: { children: React.ReactNode }) {
   useEffect(() => { const t = setInterval(() => router.refresh(), 3000); return () => clearInterval(t); }, []);
   return <div className="writing" role="status"><i aria-hidden="true" />{children}</div>;
 }
-export function Accept() {
+// Tell the planner what to change. "first" is what it says before anything has been said.
+export function Chat({ plan, first, said, busy, hint }: { plan: string; first: string; said: Said[]; busy: boolean; hint: string }) {
+  const [state, act, sending] = useActionState(talk, undefined), [all, add] = useOptimistic(said, (now, text: string) => [...now, { mine: true, text }]), [typed, type] = useState("");
+  const files = useLectures(), ready = !(busy || sending) && !files.reading && Boolean(typed.trim() || files.list.length);
+  const log = useRef<HTMLDivElement>(null), router = useRouter(), thinking = busy || sending, lost = !thinking && said.at(-1)?.mine;
+  useEffect(() => { if (!busy) return; const t = setInterval(() => router.refresh(), 2000); return () => clearInterval(t); }, [busy]);
+  useEffect(() => { log.current!.scrollTop = log.current!.scrollHeight; }, [all.length, thinking]);
+  useEffect(() => { if (state?.saved) { type(""); files.clear(); } }, [state]);
+  const send = () => { if (!ready) return; const f = new FormData(); f.set("plan", plan); f.set("text", typed); f.set("lectures", JSON.stringify(files.list)); startTransition(() => { add(typed.trim() || "Add these to my plan."); act(f); }); };
+  return (
+    <section className="chat">
+      <div className="said" role="log" aria-label="Chat with the planner" tabIndex={0} ref={log}>
+        <p>{first}</p>
+        {all.map((s, i) => <p key={i} className={s.mine ? "mine" : undefined}><span className="sr">{s.mine ? "You: " : "Planner: "}</span>{s.text}</p>)}
+        {thinking && <div className="writing" role="status"><i aria-hidden="true" />{all.at(-1)?.mine ? "Reading that…" : "Changing your plan… It can take a minute or two, and you can leave this page."}</div>}
+        {lost && <p>That took too long. Send it again.</p>}
+      </div>
+      {files.chosen}{files.classes}
+      <form onSubmit={(e) => { e.preventDefault(); send(); }}>
+        {files.button("+")}{files.classroom("Classroom")}
+        <textarea name="text" rows={1} maxLength={2000} aria-label="Tell the planner what to change" placeholder={hint} value={typed} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        <button disabled={!ready}>Send</button>
+      </form>
+      {files.problem && <p className="problem" role="alert">{files.problem}</p>}
+      {state?.error && !sending && <p className="problem" role="alert">{state.error}</p>}
+    </section>
+  );
+}
+export function Accept({ wait }: { wait: boolean }) {
   const [state, act, busy] = useActionState(usePlan, undefined);
   return (
     <form action={act} className="goal-form">
       <SeesField />
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
-      <button disabled={busy}>{busy ? "Starting…" : "Use this plan"}</button>
+      <button disabled={busy || wait}>{busy ? "Starting…" : wait ? "Changing it first…" : "Use this plan"}</button>
       <button type="button" className="plain" onClick={() => startTransition(() => dropDraft())}>Throw it away</button>
     </form>
   );
 }
-export function Choose({ most, minutes, ends_on, topics, over, exams }: { exams: boolean; most: number; minutes: number | null; ends_on: string | null; topics: number; over: number }) {
-  const [busy, go] = useTransition(), pick = (how: "time" | "date" | "topics") => () => go(() => giveRoom(how));
+export function Choose({ plan, most, minutes, ends_on, topics, over, exams }: { plan: string; exams: boolean; most: number; minutes: number | null; ends_on: string | null; topics: number; over: number }) {
+  const [busy, go] = useTransition(), pick = (how: "time" | "date" | "topics") => () => go(() => giveRoom(plan, how));
   return (
     <section className="choose">
       <p><b>What&apos;s left doesn&apos;t fit any more.</b> You&apos;ve missed more than your {minutesText(most)} a day can catch up on. What should give?</p>
@@ -55,9 +84,9 @@ export function Choose({ most, minutes, ends_on, topics, over, exams }: { exams:
     </section>
   );
 }
-export function TakeIn({ exams }: { exams: string }) {
+export function TakeIn({ plan, exams }: { plan: string; exams: string }) {
   const [busy, go] = useTransition();
-  return <section className="choose"><p><b>{exams} {exams.includes(" and ") ? "aren't" : "isn't"} in this plan yet.</b> The days left can be shared out again to make room. What you&apos;ve done stays.</p><button type="button" disabled={busy} onClick={() => go(() => giveRoom("topics"))}>Work it in</button></section>;
+  return <section className="choose"><p><b>{exams} {exams.includes(" and ") ? "aren't" : "isn't"} in this plan yet.</b> The days left can be shared out again to make room. What you&apos;ve done stays.</p><button type="button" disabled={busy} onClick={() => go(() => giveRoom(plan, "topics"))}>Work it in</button></section>;
 }
 // Two ways in: around exam dates, or for anything else.
 export function Ways({ exams, other, first }: { exams: React.ReactNode; other: React.ReactNode; first: "exams" | "other" }) {
@@ -67,8 +96,9 @@ export function Ways({ exams, other, first }: { exams: React.ReactNode; other: R
     <div hidden={way !== "exams"}>{exams}</div><div hidden={way !== "other"}>{other}</div>
   </>;
 }
-export function Stop() {
-  const [asking, ask] = useState(false);
-  return asking ? <div className="sure"><p>Stop this plan? Your study time and streak stay, and today still counts.</p><button type="button" className="small danger" onClick={() => startTransition(() => stopPlan())}>Stop it</button><button type="button" className="plain" autoFocus onClick={() => ask(false)}>Keep going</button></div>
-    : <button type="button" className="plain" onClick={() => ask(true)}>Stop this plan</button>;
+// Asks first. A draft hasn't put anything in their days yet.
+export function RemovePlan({ id, goal, draft, short }: { id: string; goal: string; draft?: boolean; short?: boolean }) {
+  const [asking, ask] = useState(false), [busy, go] = useTransition();
+  return asking ? <div className="sure"><p>Remove “{goal}”? {draft ? "You haven't started it, so nothing else changes." : "Its days leave your calendar. Your study time and streak stay, and today still counts."}</p><button type="button" className="small danger" disabled={busy} onClick={() => go(() => (draft ? dropDraft() : stopPlan(id)))}>Remove it</button><button type="button" className="plain" autoFocus onClick={() => ask(false)}>Keep it</button></div>
+    : <button type="button" className="plain" onClick={() => ask(true)}>{short ? "Remove" : "Remove this plan"}<span className="sr">: {goal}</span></button>;
 }

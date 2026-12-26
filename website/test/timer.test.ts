@@ -91,7 +91,11 @@ test("study ticks itself off, and adds up with minutes typed in", async () => {
   const me = (await progress(q, u, await all(), "UTC", new Date(DAY + "T12:00:00Z"))).find((p) => p.id === u)!;
   assert.deepEqual([me.streak, me.minutes], [1, 30]);
   await g.undoMinutes(q, u, DAY, DAY, goal);
-  assert.equal(await minutes(u), 25, "undo only takes back typed minutes");
+  assert.equal(await minutes(u), 25, "the newest goes first");
+  assert.equal((await g.dayItems(q, u, DAY))[0].last, 0); assert.equal(await g.undoMinutes(q, u, DAY, DAY, goal), false, "the clock is still on this round");
+  await t.stopRounds(q, u); assert.equal((await g.dayItems(q, u, DAY))[0].last, 25);
+  const other = await student(30); assert.equal(await g.undoMinutes(q, other.u, DAY, DAY, goal), false, "not someone else's");
+  assert.equal(await g.undoMinutes(q, u, DAY, DAY, goal), true); assert.equal(await minutes(u), 0);
 });
 
 test("only your own study goals can be timed, with your own lengths", async () => {

@@ -192,7 +192,8 @@ create table if not exists plans (
   ends_on date,
   created_at timestamptz not null default now()
 );
-create unique index if not exists one_active_plan on plans (user_id) where state = 'active';
+drop index if exists one_active_plan; -- from when there was only ever one
+create index if not exists plans_by_person on plans (user_id, state);
 create unique index if not exists one_new_plan on plans (user_id) where state in ('working', 'draft', 'failed');
 create table if not exists plan_days (
   plan_id bigint not null references plans on delete cascade,
@@ -264,7 +265,32 @@ alter table users add column if not exists bot_at timestamptz; -- only for the s
 alter table exams add column if not exists color text not null default 'orange'; -- in the calendar
 alter table todos add column if not exists color text not null default 'grey';
 alter table plans add column if not exists exams boolean not null default false; -- written around their exam dates
-alter table plan_days add column if not exists exam_id bigint references exams on delete set null; -- the exam it's for: no use once that's over`;
+alter table plan_days add column if not exists exam_id bigint references exams on delete set null; -- the exam it's for: no use once that's over
+alter table plans add column if not exists span int; -- how many days it runs for; without it, whole weeks
+alter table plans add column if not exists daily_minutes int; -- what a normal day asks for: more than one topic when time is short. Without it, one topic
+alter table plans add column if not exists lectures jsonb not null default '[]'; -- the lecture files they added: name, length, a few words from each page, and how long it should take
+alter table todos add column if not exists days int not null default 0; -- the weekdays it comes back on, Monday first, from "day" on. 0 is once
+alter table todos add column if not exists until date; -- the last day it can come back on
+create table if not exists todo_ticks ( -- the days a repeating one was done, or was taken off
+  todo_id bigint not null references todos on delete cascade,
+  day date not null,
+  skipped boolean not null default false,
+  primary key (todo_id, day)
+);
+alter table friendships add column if not exists taken_back boolean not null default false; -- whoever asked changed their mind. Kept, so asking again doesn't nag
+alter table group_members add column if not exists role smallint not null default 0; -- 2 runs it, 1 is an admin
+alter table study_groups add column if not exists adds text not null default 'admins' check (adds in ('admins', 'all')); -- who can ask people in
+alter table study_groups add column if not exists picture_key text unique;
+alter table study_groups add column if not exists picture bytea;
+alter table homework add column if not exists hidden boolean not null default false; -- they don't want to see it here; it stays in Classroom
+create table if not exists plan_chat ( -- what was said about a plan
+  id bigint generated always as identity primary key,
+  plan_id bigint not null references plans on delete cascade,
+  mine boolean not null,          -- theirs, or the planner's answer
+  text text not null,
+  at timestamptz not null default now()
+);
+create index if not exists chat_of_plan on plan_chat (plan_id, id);`;
 
 export async function localDb(dir?: string): Promise<Query> {
   const { PGlite } = await import("@electric-sql/pglite");

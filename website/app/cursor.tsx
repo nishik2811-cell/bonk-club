@@ -17,7 +17,7 @@ export function Cursor() {
     let words = "", shown: string[] = [], locks: number[] = [], flickered = 0, over = 0;
 
     const look = (target: Element, now: number) => {
-      const typing = Boolean(target.closest("input:not([type=radio]):not([type=checkbox])"));
+      const typing = Boolean(target.closest("textarea, input:not([type=radio]):not([type=checkbox])"));
       root.classList.toggle("typing", typing);
       const solid = Boolean(target.closest("button:not(.plain, .row, .small, .google), .button:not(.small)")); // orange themselves, with words of their own
       box.classList.toggle("dark", solid);

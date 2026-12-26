@@ -6,7 +6,7 @@ import { examsOf, inDays } from "@/lib/calendar";
 import { query } from "@/lib/db";
 import { dayItems, myGoals } from "@/lib/goals";
 import { friendsNow } from "@/lib/friends";
-import { activePlan, newPlan, nowOn, pace, topicsOf } from "@/lib/plan";
+import { activePlans, newPlan, nowOn, pace, topicsOf } from "@/lib/plan";
 import { named } from "@/lib/named";
 import { progress } from "@/lib/progress";
 import { inbox, me } from "@/lib/session";
@@ -15,9 +15,9 @@ export default async function Home() {
   const person = await me();
   if (!person) redirect("/sign-in");
   const today = dayFor(person.time_zone);
-  const [items, goals, [mine], friends, { asks }, plan, draft] = await Promise.all([dayItems(query, person.id, today), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), inbox(), activePlan(query, person.id, today), newPlan(query, person.id, today)]);
+  const [items, goals, [mine], friends, { asks }, plans, draft] = await Promise.all([dayItems(query, person.id, today), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), inbox(), activePlans(query, person.id, today), newPlan(query, person.id, today)]);
   const [exam] = await examsOf(query, person.id, today);
-  const topics = plan ? await topicsOf(query, plan.id) : [];
+  const [plan] = plans, topics = plan ? await topicsOf(query, plan.id) : [], stuck = plans.some((p) => !pace(p, today).fits);
   const studying = friends.filter((f) => f.doing === "studying").length, study = items.filter((i) => i.target_minutes), done = items.filter((i) => i.done).length;
   const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
@@ -28,7 +28,8 @@ export default async function Home() {
       week: mine?.streak ? `${mine.streak}-day streak` : "No streak yet",
       goals: goals.length ? some(goals.length, "goal") : "Add your first",
       friends: asks ? some(asks, "request") : studying ? `${studying} studying now` : friends.length ? some(friends.length, "friend") : "Find yours",
-      planner: plan ? (pace(plan, today).fits ? (topics[nowOn(plan)] && named(topics[nowOn(plan)])) ?? "Your plan" : "Your plan needs a choice") : draft?.state === "working" ? "Writing your plan" : draft?.state === "draft" ? "Your plan is ready" : "Plan with AI",
+      planner: draft?.state === "draft" ? "Your plan is ready" : stuck ? "A plan needs a choice" : plans.length > 1 ? some(plans.length, "plan") : plan ? ((topics[nowOn(plan)] && named(topics[nowOn(plan)])) ?? "Your plan") : draft?.state === "working" ? "Writing your plan" : "Plan with AI",
+      cat: "A cat for your screen",
       profile: `@${person.username}`,
     }}><Top /></Scroll>
   );

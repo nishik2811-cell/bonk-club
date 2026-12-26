@@ -65,3 +65,24 @@ test("the coursework permission counts under Google's other name for it too", as
   const v = await person(); reply = () => Response.json({ access_token: "a", refresh_token: "r", scope: scope.replace("coursework.me", "student-submissions.me") });
   assert.equal(await c.connect(q, v, "code"), "connected");
 });
+
+test("lectures come by class, newest first, without what can't be read, and only with permission", async () => {
+  const more = ["courseworkmaterials", "announcements"].map((s) => `https://www.googleapis.com/auth/classroom.${s}.readonly`), file = (id: string, title: string, alternateLink = "https://drive.google.com/x") => ({ driveFile: { driveFile: { id, title, alternateLink } } });
+  const lists: Record<string, object> = { "1/courseWorkMaterials": { courseWorkMaterial: [{ title: "Unit 1", creationTime: "2026-11-01T00:00:00Z", materials: [file("a", "L1.pdf"), file("b", "L1.ppt"), { link: { url: "https://x" } }] }] }, "1/announcements": { announcements: [{ text: " Slides\nfor today", creationTime: "2026-12-01T00:00:00Z", materials: [file("c", "Joins v1.2", "https://docs.google.com/presentation/d/c"), file("a", "L1.pdf")] }] } };
+  let given = scope; const classes = (url: URL) => url.pathname === "/token" ? Response.json({ access_token: "acc", refresh_token: "ref", scope: given }) : url.pathname === "/v1/courses" ? google()(url) : /Materials|announcements/.test(url.pathname) ? (url.pathname.includes("/2/ann") ? new Response("", { status: 403 }) : Response.json(lists[url.pathname.slice("/v1/courses/".length)] ?? {})) : google()(url);
+  const u = await person(); assert.equal(await c.posted(q, u), "connect");
+  reply = classes; await c.connect(q, u, "code"); assert.equal(await c.posted(q, u), "again"); // connected before this existed
+  given = `${scope} ${more.join(" ")}`; const got = await c.posted(q, u); assert.ok(Array.isArray(got));
+  assert.deepEqual(got.map((x) => [x.name, x.files.map((f) => [f.id, f.post]), x.other, x.failed]), [["CS", [["a", "Slides for today"], ["c", "Slides for today"]], 1, false], ["Physics", [], 0, true]]);
+  given = `${scope} ${more[0]}`; asked = []; await c.posted(q, u); assert.ok(!asked.some((x) => x.pathname.endsWith("/announcements"))); // only what was allowed
+  reply = () => Response.json({ error: "invalid_grant" }, { status: 400 }); assert.equal(await c.posted(q, u), "again"); assert.equal((await c.linkOf(q, u))!.expired, true);
+  assert.deepEqual(new URL(c.classroomUrl("s")).searchParams.get("scope")!.split(" ").filter((s) => more.includes(s)), more);
+});
+
+test("homework can be hidden here, and stays hidden after the next check", async () => {
+  const me = String((await q("insert into users (name, email) values ('H', 'hide@secret.example') returning id"))[0].id), other = String((await q("insert into users (name, email) values ('O', 'other@secret.example') returning id"))[0].id);
+  for (const u of [me, other]) { await q("insert into classroom (user_id, token) values ($1, 'x')", [u]); await q("insert into homework (user_id, course_id, id, course, title, due_at) values ($1, '7', '1', 'DBMS', 'Sheet 1', now()), ($1, '7', '2', 'DBMS', 'Sheet 2', now())", [u]); }
+  await c.hideWork(q, me, "7/1"); assert.deepEqual([(await c.homeworkOf(q, me)).map((w) => w.title), (await c.homeworkOf(q, other)).length, await c.hiddenWork(q, me)], [["Sheet 2"], 2, 1]);
+  await q("insert into homework (user_id, course_id, id, course, title, due_at) values ($1, '7', '1', 'DBMS', 'Sheet 1', now()) on conflict (user_id, course_id, id) do update set title = excluded.title", [me]); assert.equal((await c.homeworkOf(q, me)).length, 1);
+  await c.showWork(q, me); assert.equal((await c.homeworkOf(q, me)).length, 2);
+});

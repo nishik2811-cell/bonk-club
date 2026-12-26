@@ -5,6 +5,7 @@ import * as a from "../lib/auth.ts";
 import * as f from "../lib/friends.ts";
 import * as g from "../lib/goals.ts";
 import * as gr from "../lib/groups.ts";
+import { pictureBy } from "../lib/picture.ts";
 import { progress } from "../lib/progress.ts";
 import { stats } from "../lib/stats.ts";
 
@@ -118,4 +119,37 @@ test("a group's years: everyone's, the same for each of them, without private th
   assert.deepEqual(await last(x, [x, y]), { [x]: 30, [y]: 30 }); assert.deepEqual(await last(y, [x, y]), { [x]: 30, [y]: 30 });
   await gr.join(q, z, id); assert.deepEqual(await last(z, [x, y, z]), { [x]: 30, [y]: 30, [z]: 30 }); // y and z aren't friends
   await q("update users set sees = 'me' where id = $1", [y]); assert.deepEqual(Object.keys(await last(x, [x, y, z])).sort(), [x, z].sort());
+});
+
+test("whoever runs a group can delete it for everyone, and nobody else can", async () => {
+  const { x, y, id } = await trio(), z = await person(); await gr.join(q, y, id);
+  await gr.removeGroup(q, y, id); await gr.removeGroup(q, z, id); assert.equal((await gr.myGroups(q, y)).length, 1);
+  await gr.removeGroup(q, x, id); assert.deepEqual([await gr.myGroups(q, x), await gr.myGroups(q, y)], [[], []]);
+});
+test("admins: made by whoever runs it, they ask people in and take members out, but not each other", async () => {
+  const { x, y, z, id } = await trio(), pal = await person(), role = async (who: string) => (await gr.groupFor(q, x, id))!.people.find((p) => p.id === who)?.role; await befriend(y, pal);
+  await gr.setAdmin(q, x, id, y, true); assert.equal(await role(y), null, "has to join first");
+  await gr.join(q, y, id); await gr.join(q, z, id); await gr.setAdmin(q, y, id, y, true); await gr.setAdmin(q, y, id, z, true); assert.deepEqual([await role(x), await role(y), await role(z)], ["runs", null, null]);
+  await gr.setAdmin(q, x, id, y, true); const mine = (await gr.groupFor(q, y, id))!; assert.deepEqual([mine.runs, mine.owns, mine.may_add, await role(x), await role(y)], [true, false, true, "runs", "admin"]);
+  await gr.askIn(q, y, id, [pal]); assert.equal((await gr.groupFor(q, x, id))!.people.length, 4); await gr.takeOut(q, y, id, pal);
+  await gr.setAdmin(q, y, id, z, true); await gr.takeOut(q, y, id, x); await gr.removeGroup(q, y, id); assert.deepEqual([await role(x), await role(y), await role(z)], ["runs", "admin", null], "an admin can't do these");
+  await gr.setAdmin(q, x, id, z, true); await gr.takeOut(q, y, id, z); assert.equal(await role(z), "admin"); await gr.setAdmin(q, x, id, z, false); await gr.takeOut(q, y, id, z); assert.equal(await role(z), undefined);
+  await gr.leave(q, x, id); assert.equal((await gr.groupFor(q, y, id))!.owns, true, "the admin takes over");
+});
+test("whoever took over stays in charge when they make someone who joined earlier an admin", async () => {
+  const { x, y, z, id } = await trio(); await gr.join(q, y, id); await q("update group_members set joined_at = joined_at - interval '1 hour' where user_id = $1", [y]); await gr.join(q, z, id);
+  await gr.setAdmin(q, x, id, z, true); await gr.leave(q, x, id); assert.equal((await gr.groupFor(q, z, id))!.owns, true);
+  await gr.setAdmin(q, z, id, y, true); assert.deepEqual([(await gr.groupFor(q, z, id))!.owns, (await gr.groupFor(q, y, id))!.owns], [true, false]);
+  await q("update group_members set role = 0"); assert.equal((await gr.groupFor(q, y, id))!.owns, true, "a group from before admins: whoever joined first");
+  await gr.setAdmin(q, y, id, z, true); assert.equal((await gr.groupFor(q, y, id))!.owns, true);
+});
+test("name, icon and who can add people are for admins, and everyone can add if they say so", async () => {
+  const { x, y, id } = await trio(), pal = await person(), out = await person(); await befriend(y, pal); await befriend(out, pal); await gr.join(q, y, id);
+  assert.equal(await gr.saveGroup(q, y, id, "Mine now", "all"), false); await gr.askIn(q, y, id, [pal]); assert.equal((await gr.groupFor(q, x, id))!.people.length, 3);
+  assert.equal(await gr.saveGroup(q, x, id, "Finals", "all"), true); const now = (await gr.groupFor(q, y, id))!; assert.deepEqual([now.name, now.may_add, now.runs], ["Finals", true, false]);
+  await gr.askIn(q, out, id, [pal]); assert.equal((await gr.groupFor(q, x, id))!.people.length, 3, "not from outside"); await gr.askIn(q, y, id, [pal]); assert.equal((await gr.groupFor(q, x, id))!.people.length, 4);
+  await gr.takeOut(q, y, id, pal); assert.equal((await gr.groupFor(q, x, id))!.people.length, 4, "adding isn't removing");
+  const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 1, 64, 1, 64, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([await gr.saveIcon(q, y, id, jpg), await gr.saveIcon(q, x, id, Uint8Array.from([1, 2, 3])), await gr.saveIcon(q, x, id, jpg)], [false, false, true]);
+  const key = (await gr.myGroups(q, y))[0].picture!; assert.deepEqual(new Uint8Array((await pictureBy(q, key))!), jpg); await gr.saveIcon(q, x, id, null); assert.equal(await pictureBy(q, key), undefined);
 });

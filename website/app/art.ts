@@ -1,4 +1,5 @@
 import calendar from "./art/calendar.jpg";
+import cat from "./art/cat.jpg";
 import cloud from "./art/cloud.jpg";
 import friends from "./art/friends.jpg";
 import goals from "./art/goals.jpg";
@@ -18,6 +19,7 @@ export const PLACES = {
   goals: { name: "Goals", href: "/goals", src: goals, top: "50% 40%", by: by("Around My House") },
   friends: { name: "Friends", href: "/friends", src: friends, top: "50% 85%", by: by("Coastal View with Cypress Trees") },
   planner: { name: "Planner", href: "/planner", src: planner, top: "50% 45%", by: by("Coast near Antibes") },
+  cat: { name: "Desk Cat", href: "/notch", src: cat, top: "50% 45%", by: by("Pines Along the Shore") },
   profile: { name: "You", href: "/profile", src: profile, top: "40% 40%", by: by("The Pink Cloud") },
 };
 export type Place = keyof typeof PLACES;

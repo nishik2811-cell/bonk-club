@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import * as bots from "@/lib/bots";
 import { query } from "@/lib/db";
 import * as groups from "@/lib/groups";
+import { MOST_BYTES } from "@/lib/picture";
 import { me } from "@/lib/session";
 
 async function who() { const p = await me(); if (!p) redirect("/sign-in"); return p; }
@@ -40,4 +41,19 @@ export async function joinGroup(id: string) {
   if (joined) redirect(`/friends?group=${id}`);
 }
 export async function leaveGroup(id: string) { await groups.leave(query, (await who()).id, idOf(id)); fresh(); redirect("/friends"); }
+export async function removeGroup(id: string) { await groups.removeGroup(query, (await who()).id, idOf(id)); fresh(); redirect("/friends"); }
+export async function setAdmin(id: string, them: string, on: boolean) { await groups.setAdmin(query, (await who()).id, idOf(id), idOf(them), on === true); fresh(); }
+export async function saveGroup(_: GroupState, f: FormData): Promise<GroupState> {
+  const p = await who(), name = groups.cleanName(String(f.get("name") ?? ""));
+  if (!name) return { error: "Give the group a name." };
+  if (!(await groups.saveGroup(query, p.id, idOf(f.get("id")), name, f.get("adds") === "all" ? "all" : "admins"))) return { error: "Only an admin can change this." };
+  fresh();
+  return { saved: Date.now() };
+}
+export async function saveIcon(id: string, f: FormData | null): Promise<string | undefined> {
+  const p = await who(), file = f?.get("picture");
+  if (f && (!(file instanceof File) || file.size > MOST_BYTES)) return "That picture didn't work. Try another one.";
+  if (!(await groups.saveIcon(query, p.id, idOf(id), file instanceof File ? new Uint8Array(await file.arrayBuffer()) : null))) return "That picture didn't work. Try another one.";
+  fresh();
+}
 export async function takeOut(id: string, them: string) { await groups.takeOut(query, (await who()).id, idOf(id), idOf(them)); fresh(); }

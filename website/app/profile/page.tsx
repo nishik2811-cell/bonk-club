@@ -45,8 +45,8 @@ export default async function Profile() {
         <SeesForm sees={sees} />
         <Push publicKey={pushKey().publicKey} />
         {linked && <form action={disconnectClassroom} className="linked"><span>Google Classroom is connected.</span><button className="plain">Disconnect</button></form>}
-        {notch && <form action={disconnectNotch} className="linked"><span>The desktop notch is connected.</span><button className="plain">Disconnect</button></form>}
-        {!notch && <p className="linked"><span>Want your timer and a cat on your computer&apos;s screen?</span><Link href="/notch">Get the notch</Link></p>}
+        {notch && <form action={disconnectNotch} className="linked"><span>Desk Cat is connected.</span><button className="plain">Disconnect</button></form>}
+        {!notch && <p className="linked"><span>Want your timer and a cat on your computer&apos;s screen?</span><Link href="/notch">Meet Desk Cat</Link></p>}
         <p className="quiet">Signed in as {person.email}. Only you can see that.</p>
         <p className="quiet">Something broken, or got an idea? Write to <a href={`mailto:${MAIL}`}>{MAIL}</a>.</p>
         {members.length > 0 && <details className="add"><summary>People on this site ({members.length})</summary><Members people={members} /></details>}

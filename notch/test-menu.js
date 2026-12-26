@@ -12,7 +12,7 @@ const site = require("node:http").createServer((q, r) => { if (q.url === "/lates
 site.listen(3247, "127.0.0.1");
 fs.writeFileSync(path.join(dir, "link.json"), JSON.stringify({ site: "http://127.0.0.1:3247", locked: false, key: "pretend" }));
 app.commandLine.appendSwitch("site", "http://127.0.0.1:3247"); app.commandLine.appendSwitch("latest", "http://127.0.0.1:3247/latest");
-let daily; const every = setInterval; global.setInterval = (f, ms) => { if (ms === 24 * 3600e3) daily = f; return every(f, ms); };
+let hourly; const every = setInterval; global.setInterval = (f, ms) => { if (ms === 3600e3) hourly = f; return every(f, ms); };
 require("./main.js");
 
 (async () => {
@@ -24,9 +24,11 @@ require("./main.js");
   assert.equal(update()?.label, "Update to 99.10.0"); await js("setOpen(true)"); await wait(700);
   assert(await js(`[...document.querySelectorAll("#keys button")].every((b) => b.hidden || b.scrollWidth <= b.clientWidth + 1) && (r => r.width > 20 && r.right < innerWidth)($("update").getBoundingClientRect())`));
   if (process.env.PICTURE) fs.writeFileSync(process.env.PICTURE, (await win.webContents.capturePage()).toPNG());
-  await js(`$("update").click()`); await wait(300); assert.equal(went, "http://127.0.0.1:3247/notch"); console.log("ok a newer version offers the download");
+  await js(`$("update").click()`); await wait(300); assert.equal(went, "http://127.0.0.1:3247/notch"); assert.equal(update()?.enabled, true); assert(await js(`!$("update").disabled && $("update").textContent === "Update"`)); console.log("ok an update that doesn't work opens the download page");
+  win.webContents.send("update", "99.10.0", 100); await wait(200); assert(await js(`(b => b.disabled && b.textContent === "Installing" && b.scrollWidth <= b.clientWidth + 1 && $("end").getBoundingClientRect().right < innerWidth)($("update"))`));
+  if (process.env.PICTURE) fs.writeFileSync(process.env.PICTURE + ".2.png", (await win.webContents.capturePage()).toPNG());
   const mine = require("./package.json").version;
-  for (const same of [mine, "1.1.9", "junk"]) { version = same; await daily(); await wait(200); assert(!update(), same); }
+  for (const same of [mine, "1.1.9", "junk"]) { version = same; await hourly(); await wait(200); assert(!update(), same); }
   assert(await js(`$("update").hidden`)); await js("setOpen(false)"); console.log("ok the same or an older one doesn't");
   await wait(20000); is(true, "it stays, with no timer going");
   items[0].click(); await wait(900); is(false, "Hide the notch");
