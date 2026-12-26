@@ -12,13 +12,16 @@
     "build": "electron-builder --publish never"
   },
   "productName": "Bonk Club",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Your study timer and a cat, in the top bar.",
   "author": "Bonk Club",
   "homepage": "https://bonk-club.vercel.app",
   "build": {
     "appId": "club.bonk.notch",
     "asar": false,
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
     "npmRebuild": false,
     "files": [
       "main.js",
@@ -27,7 +30,10 @@
       "preload.js",
       "cat.js",
       "notch.html",
+      "music.js",
       "music.py",
+      "music.ps1",
+      "music-mac.js",
       "over-bar.py",
       "full-screen.py",
       "tray.png",
@@ -35,7 +41,8 @@
     ],
     "linux": {
       "target": [
-        "deb"
+        "deb",
+        "AppImage"
       ],
       "icon": "icon.png",
       "category": "Utility",

@@ -61,6 +61,7 @@ module.exports = (win, site, press) => {
 
   // ---- open at login: Windows and Mac keep their own list, Linux desktops look for a file
   const linux = process.platform === "linux", QUIETLY = ["--quiet"];
+  const exe = process.env.APPIMAGE || process.execPath; // the file they saved, not the place it unpacks to
   const auto = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "autostart", "bonk-club.desktop");
   const atLogin = () => linux ? fs.existsSync(auto) : app.getLoginItemSettings({ args: QUIETLY }).openAtLogin;
   function setAtLogin(on) {
@@ -68,7 +69,7 @@ module.exports = (win, site, press) => {
     else if (!on) fs.rmSync(auto, { force: true });
     else {
       fs.mkdirSync(path.dirname(auto), { recursive: true });
-      fs.writeFileSync(auto, `[Desktop Entry]\nType=Application\nName=Bonk Club\nTryExec=${process.execPath}\nExec="${process.execPath}" --ozone-platform=x11 --quiet\nIcon=bonk-club\nX-GNOME-Autostart-enabled=true\n`);
+      fs.writeFileSync(auto, `[Desktop Entry]\nType=Application\nName=Bonk Club\nTryExec=${exe}\nExec="${exe}" --ozone-platform=x11 --quiet\nIcon=bonk-club\nX-GNOME-Autostart-enabled=true\n`);
     }
     menu();
   }

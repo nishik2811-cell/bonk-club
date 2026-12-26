@@ -13,7 +13,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // On Linux it has to run this way to reach into the top bar, and that can only be chosen before it starts.
 const again = linux && arg("ozone-platform", "") !== "x11";
-if (again) { app.relaunch({ args: [...process.argv.slice(1), "--ozone-platform=x11"] }); app.exit(); }
+if (again) { app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [...process.argv.slice(1), "--ozone-platform=x11"] }); app.exit(); }
 if (!again && !arg("shots", "") && !app.requestSingleInstanceLock()) app.exit(); // already open: that one shows itself
 
 if (arg("shots", "")) app.commandLine.appendSwitch("force-prefers-no-reduced-motion"); // the tests are about the movement
@@ -59,7 +59,8 @@ app.whenReady().then(async () => {
   await win.loadFile("notch.html", { query: { frame: usable.join(), middle: String(bounds.width / 2), bar: String(barH), len: String(W), edge: linux ? "top" : "bottom", season: arg("season", "winter"), alone: arg("shots", "") && "1" } });
   if (linux) {
     const xid = win.getNativeWindowHandle().readUInt32LE(0);
-    execFileSync("python3", [path.join(__dirname, "over-bar.py"), String(xid)]);
+    try { execFileSync("python3", [path.join(__dirname, "over-bar.py"), String(xid)]); }
+    catch (e) { console.error("it can't go over the top bar:", e.message); } // some kinds of Linux come without Python
   }
   // Full size *before* it is first shown. If it grows afterwards, the desktop keeps ignoring the mouse
   // outside the original area, and the notch can be seen but not touched along the right and bottom edges.
@@ -71,13 +72,10 @@ app.whenReady().then(async () => {
   console.log(JSON.stringify({ barH, want: full, got: win.getBounds() }));
 
   const dir = arg("shots", "");
-  if (!dir && linux) { // tests never touch real music
-    const helper = spawn("python3", [path.join(__dirname, "music.py")], { stdio: ["pipe", "pipe", "ignore"] });
-    helper.on("error", (e) => console.error("no music controls:", e.message));
-    helper.stdin.on("error", () => {});
-    readline.createInterface({ input: helper.stdout }).on("line", (l) => { if (!win.isDestroyed()) win.webContents.send("music", JSON.parse(l)); });
-    ipcMain.on("notch-music", (_e, word) => { if (/^(prev|toggle|next|pause|play)$/.test(word)) helper.stdin.write(word + "\n"); });
-    app.on("quit", () => helper.kill());
+  if (!dir) { // tests never touch real music
+    const music = require("./music.js")((m) => { if (!win.isDestroyed()) win.webContents.send("music", m); });
+    ipcMain.on("notch-music", (_e, word) => music.press(word));
+    app.on("quit", music.stop);
   } else ipcMain.on("notch-music", (_e, word) => (win.sentMusic ||= []).push(word));
   if (!dir) { // tests of the look never go near the site
     const site = arg("site", require("./package.json").homepage), seen = [];
@@ -93,7 +91,7 @@ app.whenReady().then(async () => {
     ipcMain.on("notch-hits-over", parts.hitsOver);
     if (!mac) { // a Mac keeps other windows off full-screen apps by itself
       const [program, ...args] = linux ? ["python3", path.join(__dirname, "full-screen.py"), String(win.getNativeWindowHandle().readUInt32LE(0))]
-        : [path.join(process.env.SystemRoot || "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "full-screen.ps1"), String(process.pid)];
+        : require("./music.js").powershell("full-screen.ps1", String(process.pid)).flat();
       const watch = spawn(program, args, { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
       watch.on("error", (e) => console.error("can't tell when an app is full screen:", e.message));
       readline.createInterface({ input: watch.stdout }).on("line", (l) => parts.fullScreen(l.trim() === "1"));

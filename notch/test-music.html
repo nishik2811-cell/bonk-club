@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Test player</title>
+<script>
+// Plays a quiet tone and reports songs the way YouTube Music and Spotify's site do.
+const songs = ["Café del Mar ♫", "Second song"], n = 8000 * 30, b = new DataView(new ArrayBuffer(44 + n)); let i = 0;
+[..."RIFF"].forEach((c, k) => b.setUint8(k, c.charCodeAt())); [..."WAVEfmt "].forEach((c, k) => b.setUint8(8 + k, c.charCodeAt())); [..."data"].forEach((c, k) => b.setUint8(36 + k, c.charCodeAt()));
+b.setUint32(4, 36 + n, true); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); b.setUint32(40, n, true);
+for (let k = 0; k < n; k++) b.setUint8(44 + k, 128 + 6 * Math.sin(k / 3));
+const a = new Audio(URL.createObjectURL(new Blob([b], { type: "audio/wav" }))); a.loop = true;
+const go = (to) => { i = to; navigator.mediaSession.metadata = new MediaMetadata({ title: songs[i], artist: "Tester" }); a.play(); };
+for (const [what, f] of Object.entries({ play: () => a.play(), pause: () => a.pause(), nexttrack: () => go(1), previoustrack: () => go(0) })) navigator.mediaSession.setActionHandler(what, f);
+go(0);
+</script>
