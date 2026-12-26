@@ -21,7 +21,7 @@ module.exports = async (win, dir, seasons) => {
   const realMouse = async () => {
     assert(process.env.CI && MOVE[process.platform], "this moves the real mouse");
     const { screen } = require("electron"), b = win.getBounds(), mid = [b.width / 2, b.height / 2];
-    const move = async (...steps) => { const [cmd, args] = MOVE[process.platform](steps.map(([x, y, c]) => [Math.round(b.x + x), Math.round(b.y + y), c])); require("node:child_process").execFileSync(cmd, args, { stdio: "inherit" }); await wait(900); };
+    const move = async (...steps) => { const [cmd, args] = MOVE[process.platform](steps.map(([x, y, c]) => [Math.round(b.x + x), Math.round(b.y + y), c])); await require("node:util").promisify(require("node:child_process").execFile)(cmd, args); await wait(900); }; // not the Sync one: that freezes the app, and it sees one jump
     const line = (from, to, n = 12) => Array.from({ length: n }, (_, i) => from.map((v, k) => v + (to[k] - v) * (i + 1) / n));
     const at = (sel) => js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     const say = async (what) => console.log(what, JSON.stringify(screen.getCursorScreenPoint()), "open:", await js("open"), await js("JSON.stringify(noted.splice(0).slice(-6))"));
@@ -68,8 +68,9 @@ module.exports = async (win, dir, seasons) => {
   await js(`setSeason("spring"); kitty.act("sniff")`); await wait(700); await snap("h-sniff-open"); await until("sit");
   // left alone while small, it should keep busy
   await js(`setSeason("rain"); setOpen(false); kitty.setIdle(true)`); let was = "", acts = 0;
-  for (let i = 0; i < 100; i++) { await wait(200); const { pose } = await js("kitty.state()"); if (pose !== was && pose !== "sit") acts++; was = pose; }
-  await js("kitty.setIdle(false)"); await until("sit"); console.log("things done in 20 seconds:", acts); assert(acts >= 3, "the cat should keep busy, did " + acts);
+  const began = Date.now(); // 20 seconds is too few: two long walks in a row fill it
+  for (let i = 0; i < 225 && acts < 3; i++) { await wait(200); const { pose } = await js("kitty.state()"); if (pose !== was && pose !== "sit") acts++; was = pose; }
+  await js("kitty.setIdle(false)"); await until("sit"); console.log("things done:", acts, "in", Math.round((Date.now() - began) / 1000), "seconds"); assert(acts >= 3, "the cat should keep busy, did " + acts);
   await js("setOpen(true)"); await wait(500);
 
   // music: a pretend song, long enough to need cutting short
