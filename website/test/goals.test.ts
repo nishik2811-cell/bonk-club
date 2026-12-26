@@ -3,7 +3,7 @@ import { before, test } from "node:test";
 import { localDb, type Query } from "../lib/db.ts";
 import { addDays, dayFor, daysText, minutesText, weekday } from "../lib/days.ts";
 import * as g from "../lib/goals.ts";
-import { personFor, startLogin } from "../lib/auth.ts";
+import { personFor, startLogin, removePerson } from "../lib/auth.ts";
 
 let q: Query, n = 0;
 before(async () => { q = await localDb(); });
@@ -137,9 +137,9 @@ test("only the group's runner can remove someone, and it removes everything of t
   const boss = await person(true), a = await person(), b = await person();
   await g.addGoal(q, a, FRI, gym); await g.tick(q, a, FRI, FRI, (await only(a, FRI)).id, true);
   const token = await startLogin(q, a);
-  assert.equal(await g.removePerson(q, b, a), false);
-  assert.equal(await g.removePerson(q, boss, boss), false);
-  assert.equal(await g.removePerson(q, boss, a), true);
+  assert.equal(await removePerson(q, b, a), false);
+  assert.equal(await removePerson(q, boss, boss), false);
+  assert.equal(await removePerson(q, boss, a), true);
   assert.equal(await personFor(q, token), null, "signed out at once");
   assert.equal((await g.myGoals(q, a, FRI)).length, 0);
 });
