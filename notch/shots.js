@@ -115,7 +115,7 @@ module.exports = async (win, dir, seasons) => {
     await js("setOpen(true)"); await wait(900); await snap(`f-${edge}-open`); await landed(edge);
     const cut = () => js(`(() => { const b = box.getBoundingClientRect(), f = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(); return [...document.querySelectorAll("#keys button, #music button, #title")].filter((el) => { const r = el.getBoundingClientRect(); return !(r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom); }).map((el) => (el.id || el.dataset.do) + " " + f(el.getBoundingClientRect()) + " in " + f(b)).join("; "); })()`);
     for (let i = 0; i < 40 && await cut(); i++) await wait(50); // a slow computer may still be opening it
-    assert.equal(await cut(), "", edge + ": something is cut off");
+    const bad = await cut(); if (bad) assert.fail(`${edge}: cut off: ${bad}. Frames in a second: ${await js("new Promise((r) => { let n = 0; const f = () => { n++; requestAnimationFrame(f); }; f(); setTimeout(() => r(n), 1000); })")}, ${await js("document.visibilityState + ' ' + box.className")}`);
     await js("onMusic(null); setOpen(false)"); await wait(450);
   }
   await js(`$("update").hidden = true`);
