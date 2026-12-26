@@ -35,6 +35,10 @@
   }
   button:hover { background: var(--hot); color: #1a0902; }
   .keys button { white-space: nowrap; }
+  #pin { width: 28px; padding: 0; display: grid; place-items: center; }
+  #pin[hidden] { display: none; }
+  #pin[aria-pressed=true] { background: var(--hot); color: #1a0902; }
+  #pin svg { width: 12px; height: 12px; fill: currentColor; }
   #picks { display: contents; }
   #picks button { max-width: 110px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
   #song {
@@ -98,6 +102,7 @@
     <span id="picks"></span>
     <button id="link">Connect</button>
     <button id="update" hidden>Update</button>
+    <button id="pin" aria-pressed="false" aria-label="Keep it open" title="Keep it open"><svg viewBox="0 0 12 12"><path d="M3.5 0h5v1.2L7.8 2v2.8L10 7v1H6.6v3.2L6 12l-.6-.8V8H2V7l2.2-2.2V2l-.7-.8z"/></svg></button>
     <button id="end" aria-label="Close" title="Close">✕</button>
   </div>
 </div>
@@ -151,7 +156,7 @@ function onTimer(now) {
 }
 function keys() {
   const d = doing();
-  $("season").hidden = Boolean(picking); $("pause").hidden = !site.linked || Boolean(picking); $("again").hidden = d !== "none" || !site.before || Boolean(picking);
+  $("season").hidden = Boolean(picking); $("pause").hidden = !site.linked || Boolean(picking); $("again").hidden = d !== "none" || !site.before || Boolean(picking); $("pin").hidden = Boolean(picking);
   $("end").title = picking ? "Back" : "Close"; $("end").setAttribute("aria-label", $("end").title);
   $("picks").replaceChildren(...(picking ? [...picking, { title: "Other…" }] : []).map((g) => {
     const b = document.createElement("button"); b.textContent = b.title = g.title;
@@ -170,7 +175,10 @@ setInterval(tick, 250);
 
 // ---- open after a short hover, so passing over it does nothing
 let open = false, hoverTimer, autoHover = true, mouseIn = false;
+let pinned = false; // they want the wide one, so it only folds up while it's being carried
+try { pinned = localStorage.getItem("pin") === "1"; } catch {}
 function setOpen(v) {
+  v ||= pinned && !slide;
   open = v;
   if (v) reach(); else setTimeout(reach, 340); // let it finish closing first
   box.classList.toggle("open", v);
@@ -324,7 +332,7 @@ function glide(now) {
   kitty.update(now); kitty.draw(riderCtx, 42, 0, season, now / 1000);
   if (!slide.held && Math.abs(gap) < 1.5 && Math.abs(len - slide.len) < 4) {
     const spot = slide.spot; slide = null;
-    setSpot(...spot);
+    setSpot(...spot); setOpen(false); // or open again, if it's pinned
     box.classList.remove("gone"); rider.classList.remove("on"); rider.style.opacity = "";
     setTimeout(() => { if (!slide) blob.classList.remove("on"); }, 120);
     return;
@@ -335,6 +343,8 @@ function glide(now) {
 $("link").onclick = () => window.notch?.timer(!site.linked ? "connect" : doing() === "studying" || doing() === "paused" ? "end" : "stop");
 $("again").onclick = () => window.notch?.timer("start");
 $("end").onclick = () => { if (!picking) return window.notch?.close(); picking = null; keys(); tick(); };
+$("pin").setAttribute("aria-pressed", pinned);
+$("pin").onclick = () => { pinned = !pinned; $("pin").setAttribute("aria-pressed", pinned); try { localStorage.setItem("pin", pinned ? "1" : ""); } catch {} };
 $("update").onclick = () => window.notch?.update();
 window.notch?.onUpdate((version) => { $("update").hidden = !version; $("update").title = `Version ${version} is out`; });
 
@@ -418,10 +428,11 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
     }
     for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
   } else if (season === "music") {
-    // One sound wave on each side of the time, only where there are no words. The deep notes are in the middle, so each beat kicks it up there.
-    ctx.font = "600 12px 'Inter Tight', Inter, system-ui, sans-serif";
-    const words = $("song").hidden ? 0 : Math.min(W / 2 - 216, ctx.measureText($("song").textContent).width), half = 42 + 100 * k, mid = h * (.5 + .24 * k);
-    for (const [a, b, up] of [[14, W / 2 - half, h * (.47 + .06 * k)], [W / 2 + half, W - 14 - (1 - k) * (150 + words), h * (.47 - .23 * k)]]) {
+    // One sound wave on each side of the time; while small only the left one, as the right has the song's name. The deep notes are in the middle, so each beat kicks it up there.
+    const half = 42 + 100 * k, mid = h * (.5 + .24 * k);
+    for (const [a, b, up, seen] of [[14, W / 2 - half, h * (.47 + .06 * k), 1], [W / 2 + half, W - 14, h * .24, k]]) {
+      if (!seen) continue;
+      ctx.globalAlpha = seen;
       const n = Math.round((b - a) / 5), step = (b - a) / n, down = Math.min(up, h - mid - 3), across = ctx.createLinearGradient(a, 0, b, 0);
       ["#8fb4ff00", "#a9a4ff", "#d9a0f5", "#ffb3c7", "#ffd3a8", "#ffb3c7", "#d9a0f5", "#a9a4ff", "#8fb4ff00"].forEach((c, i) => across.addColorStop(i / 8, c));
       ctx.fillStyle = across; ctx.shadowColor = "#d9a0f5"; ctx.shadowBlur = 6 + 10 * levels[1]; ctx.beginPath();
@@ -432,6 +443,7 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
       }
       ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#fff8f0"; ctx.beginPath(); ctx.ellipse((a + b) / 2, mid, (b - a) / 2, 1.1, 0, 0, TAU); ctx.fill();
     }
+    ctx.globalAlpha = 1;
   } else {
     const size = .55 + .45 * k, sway = (f) => f.x * W + Math.sin(t * 1.2 + f.p) * 1.6, topOf = (f) => h - (3 + f.tall * (7 + 21 * k));
     if (grass.of !== flowers || grass.h !== h) { // the ground and stems only change while it opens or closes
@@ -746,7 +758,7 @@ function frame(now) {
     dance(now, dt); scene(t, h, k); kitty.update(now); kitty.draw(ctx, h, k, season, now / 1000); snowStep(dt, h, k, now); drawSnow(k); rainStep(dt, h, k); drawRain(); drawHit(now, h);
   }
   // Calmer while small, and asleep in between, or a fast screen wakes it 144 times a second for nothing.
-  if (act) requestAnimationFrame(frame); else setTimeout(requestAnimationFrame, open ? 28 : 44, frame);
+  if (act) requestAnimationFrame(frame); else setTimeout(requestAnimationFrame, open && (mouseIn || !pinned) ? 28 : 44, frame);
 }
 addEventListener("resize", () => { if (!slide) { place(false); reach(); } }); // the window reaches full size just after loading
 let saved = null; // starts at the top, then remembers where you left it
@@ -754,6 +766,7 @@ try { saved = JSON.parse(localStorage.getItem("spot")); } catch {}
 setSeason(q.get("season"));
 if (Array.isArray(saved) && ["top", "right", "bottom", "left"].includes(saved[0]) && saved[1] >= 0 && saved[1] <= 1) setSpot(saved[0], saved[1] * (/left|right/.test(saved[0]) ? B : FW));
 else setSpot(q.get("edge") === "bottom" ? "bottom" : "top", (Number(q.get("middle")) || innerWidth / 2) - L); // the middle of the screen, where the clock is
+if (pinned) setOpen(true);
 tick(); requestAnimationFrame(frame);
 </script>
 </html>

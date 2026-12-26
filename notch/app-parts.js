@@ -28,7 +28,7 @@ module.exports = (win, site, press) => {
     clearTimeout(leaving);
     leaving = setTimeout(async () => {
       if (win.isDestroyed() || was !== "none") return;
-      if (!briefly.size && await page("open || Boolean(slide)")) awayIfIdle(); else { wanted = false; place(); } // not from under the mouse
+      if (!briefly.size && await page("(pinned ? mouseIn : open) || Boolean(slide)")) awayIfIdle(); else { wanted = false; place(); } // not from under the mouse
     }, LINGER);
   };
   function byHand() { hushed = full = false; kept = true; clearTimeout(leaving); up(); }

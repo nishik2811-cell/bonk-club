@@ -57,16 +57,40 @@ def hover(x, y, label):
     for i in range(12): nudge(3 if i % 2 else 5, 0); time.sleep(.05)
     time.sleep(.9); opened = page("open"); move(900, 600); time.sleep(1.2); shut = page("!open")
     bad += not (opened and shut); print(label + ":", "opens and closes" if opened and shut else f"opened {opened}, closed {shut}", flush=True)
+def buttons(x, y, label):  # the notch's own buttons, in its opened part, and nothing behind them
+    global bad
+    move(x, y)
+    for i in range(12): nudge(3 if i % 2 else 5, 0); time.sleep(.05)
+    time.sleep(.9); page("window.got ??= (addEventListener('click', (e) => got.push(e.target.closest('button')?.id), true), []), got.length = 0, 1")
+    was, spots = behind(), page("['season', 'link'].map((id) => { const b = $(id).getBoundingClientRect(); return [id, Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; })")
+    page("$('link').onclick = null, 1")  # don't open the site
+    dead = []
+    for name, bx, by in spots:
+        move(bx, by); time.sleep(.3); click(bx, by)
+        if name not in page("got"): dead.append(name)
+    if behind() != was: dead.append("(the window behind got the click)")
+    move(900, 600); time.sleep(1.2)
+    bad += len(dead); print(label + ":", "its buttons don't click: " + ", ".join(dead) if dead else "its buttons click", flush=True)
+def pin(x, y):
+    global bad
+    def press_pin():
+        move(x, y)
+        for i in range(12): nudge(3 if i % 2 else 5, 0); time.sleep(.05)
+        time.sleep(.9); click(*page("(() => { const b = $('pin').getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; })()")); move(900, 600); time.sleep(1.2)
+    press_pin(); stays = page("open"); check("pinned"); drag((x, 8), (1400, 8)); carried = page("open && box.offsetHeight === OPEN_H"); check("pinned and moved")
+    page("location.reload(), 1"); time.sleep(1.5); again = page("open"); page("reach(), 1"); x = 1400; press_pin(); shut = page("!open")
+    ok = stays and carried and again and shut; bad += not ok
+    print("pin:", "stays open, also after moving and restarting, and folds up once unpinned" if ok else [stays, carried, again, shut], flush=True)
 try:
     time.sleep(5)
     shell("Main.layoutManager.modalDialogGroup.get_children().filter((x) => x.visible).forEach((x) => x.close ? x.close() : x.destroy()); 1")  # the keyring's question
-    close(); check("at the start")
-    drag((760, 8), (300, 8)); check("pulled left"); hover(300, 8, "hover")
+    close(); buttons(760, 8, "at the start"); check("at the start")
+    drag((760, 8), (300, 8)); check("pulled left"); hover(300, 8, "hover"); buttons(300, 8, "pulled left")
     drag((300, 8), (1400, 8), 0); check("pulled right and let go at once")
     drag((1400, 8), (500, 8), 2); check("held long after it settled")
-    drag((500, 8), (1915, 540)); check("to the right side"); hover(1905, 540, "hover")
+    drag((500, 8), (1915, 540)); check("to the right side"); hover(1905, 540, "hover"); buttons(1905, 540, "on the right side")
     drag((1908, 540), (960, 1070)); check("to the bottom")
-    drag((960, 1066), (500, 8)); check("back to the top")
+    drag((960, 1066), (500, 8)); check("back to the top"); buttons(500, 8, "back to the top"); pin(500, 8)
 finally:
     for p in (app, other):
         try: os.killpg(p.pid, signal.SIGTERM)

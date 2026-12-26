@@ -166,6 +166,8 @@ module.exports = async (win, dir, seasons) => {
   await js(`grab(${now.x + from * 110}, 60); Object.assign(held, { r: 9, vx: ${-from * 600}, vy: -60, at: performance.now() }); toss()`);
   await wait(330); assert((await js("kitty.state()")).snowy, "a thrown ball should leave snow on the cat"); await snap("a-bonk-open");
 
+  await js(`$("pin").click(); setOpen(false)`); assert.equal(await js("open"), true, "pinned, it should stay open");
+  await js(`$("pin").click(); setOpen(false)`); assert.equal(await js("open"), false, "unpinned, it should fold up again"); await wait(500);
   await js(`setOpen(true); document.getElementById("pause").click()`);
   const time = () => js(`document.getElementById("time").textContent`);
   const frozen = await time(); await wait(2500);
