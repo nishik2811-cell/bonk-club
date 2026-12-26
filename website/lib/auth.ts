@@ -1,11 +1,12 @@
 // Who can get in, and how. Follows SkillSwap's sign-in: Google, or email and password with a
 // confirmed address. Every function takes the database, so the tests use a private one.
+import { MAIL } from "./site.ts";
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Query } from "./db.ts";
 import { isBot } from "./named.ts";
 
-export type Person = { id: string; name: string; email: string; time_zone: string; runs_group: boolean; username: string };
+export type Person = { id: string; name: string; email: string; time_zone: string; runs_group: boolean; username: string; seen: string | null; admin: boolean };
 export type GoogleProfile = { sub: string; email: string; name: string };
 
 export const MAX_TRIES = 5, LOCK_MINUTES = 15, SESSION_DAYS = 90;
@@ -69,12 +70,13 @@ export async function setUsername(q: Query, userId: string, typed: string): Prom
 export async function startLogin(q: Query, userId: string, kind: "site" | "notch" = "site") {
   const token = newToken();
   await q("delete from logins where expires_at < now()");
-  await q("insert into logins (token_hash, user_id, expires_at, kind) values ($1, $2, now() + make_interval(days => $3), $4)", [sha256(token), userId, SESSION_DAYS, kind]);
-  return token;
+  const made = await q("insert into logins (token_hash, user_id, expires_at, kind) select $1, id, now() + make_interval(days => $3), $4 from users where id = $2 and banned_at is null returning 1", [sha256(token), userId, SESSION_DAYS, kind]);
+  return made.length ? token : ""; // empty: they're banned
 }
 export async function personFor(q: Query, token: string | undefined, kind: "site" | "notch" = "site"): Promise<Person | null> {
   if (!token) return null;
-  const [p] = await q<Person>(`select u.id::text, u.name, u.email, u.time_zone, u.runs_group, u.username from logins l join users u on u.id = l.user_id where l.token_hash = $1 and l.expires_at > now() and l.kind = $2`, [sha256(token), kind]);
+  const [p] = await q<Person>(`select u.id::text, u.name, u.email, u.time_zone, u.runs_group, u.username, u.seen_on::text as seen, u.email = '${MAIL}' and u.google_sub is not null as admin
+    from logins l join users u on u.id = l.user_id where l.token_hash = $1 and l.expires_at > now() and l.kind = $2 and u.banned_at is null`, [sha256(token), kind]);
   return p ?? null;
 }
 export const endLogin = (q: Query, token: string) => q("delete from logins where token_hash = $1", [sha256(token)]);
@@ -166,7 +168,7 @@ export async function checkPin(q: Query, userId: string, typed: string): Promise
 export async function deleteAccount(q: Query, userId: string) {
   await q("delete from users where id = $1", [userId]);
   await q("delete from study_groups g where not exists (select 1 from group_members m join users u on u.id = m.user_id where m.group_id = g.id and m.joined_at is not null and u.bot_at is null)");
-  const [next] = await q<{ id: string }>("select id from users where email_verified_at is not null and bot_at is null order by id limit 1");
+  const [next] = await q<{ id: string }>("select id from users where email_verified_at is not null and bot_at is null and banned_at is null order by id limit 1");
   if (next) await maybeRunGroup(q, next.id);
 }
 

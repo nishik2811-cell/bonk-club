@@ -48,6 +48,7 @@ export default async function Profile() {
         {notch && <form action={disconnectNotch} className="linked"><span>Desk Cat is connected.</span><button className="plain">Disconnect</button></form>}
         {!notch && <p className="linked"><span>Want your timer and a cat on your computer&apos;s screen?</span><Link href="/notch">Meet Desk Cat</Link></p>}
         <p className="quiet">Signed in as {person.email}. Only you can see that.</p>
+        {person.admin && <p className="linked"><span>You run this site.</span><Link href="/admin">Admin page</Link></p>}
         <p className="quiet">Something broken, or got an idea? Write to <a href={`mailto:${MAIL}`}>{MAIL}</a>.</p>
         {members.length > 0 && <details className="add"><summary>People on this site ({members.length})</summary><Members people={members} /></details>}
         <form action={signOut} className="out"><button className="small" type="submit">Sign out</button></form>

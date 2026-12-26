@@ -6,6 +6,7 @@ import type { Query } from "./db.ts";
 import { addDays, minutesText, weekday } from "./days.ts";
 import { MOST_GOALS, MOST_MINUTES } from "./goals.ts";
 import type { Sees } from "./sees.ts";
+import { MAIL } from "./site.ts";
 
 export type Source = { title: string; url: string };
 export type Topic = { topic: string; task: string; sources: Source[]; exam?: string | null };
@@ -20,8 +21,11 @@ export type Plan = {
 export type PlanInput = { goal: string; level: string; span: number; days: number; minutes: number; exams?: boolean; lectures?: Lecture[] };
 export const MOST_SPAN = 366, EXAM_WEEKS = 12, MOST_TRIMS = 5, MOST_PLANS = 5;
 // What one person can use of the site's shared AI and search keys in 30 days. Whoever runs the site gets more.
-const LIMITS = { plans: 10, tries: 20, talk: 40 }, OWNER_LIMITS = { plans: 50, tries: 100, talk: 200 };
-export const limitsOf = async (q: Query, me: string) => ((await q("select 1 from users where id = $1 and runs_group", [me])).length ? OWNER_LIMITS : LIMITS);
+// The admin can change the number of plans, for everyone or for one person. Tries, which include plans that failed, are twice that.
+export const PLANS = 10, OWNER_PLANS = 50;
+const OWNER = `(u.runs_group or u.email = '${MAIL}')`;
+export const PLAN_LIMIT = `coalesce(u.plan_limit, case when ${OWNER} then ${OWNER_PLANS} end, (select plans from site), ${PLANS})`;
+export const limitsOf = async (q: Query, me: string) => { const [l] = await q<{ plans: number; owner: boolean }>(`select ${PLAN_LIMIT} as plans, ${OWNER} as owner from users u where u.id = $1`, [me]); return { plans: l.plans, tries: l.plans * 2, talk: l.owner ? 200 : 40 }; };
 // Plans that failed only count as tries.
 export async function plansLeft(q: Query, me: string) {
   const [most, [n]] = await Promise.all([limitsOf(q, me), q<{ made: number; tried: number }>("select count(*) filter (where problem is null)::int as made, count(*)::int as tried from plans where user_id = $1 and created_at > now() - interval '30 days'", [me])]);

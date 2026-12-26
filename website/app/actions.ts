@@ -6,7 +6,7 @@ import { query } from "@/lib/db";
 import { sendMail } from "@/lib/mail";
 import { goodAsk } from "@/lib/notch";
 import { letIn, letOut, me } from "@/lib/session";
-import { siteUrl } from "@/lib/site";
+import { MAIL, siteUrl } from "@/lib/site";
 
 export type FormState = { error?: string; sent?: string; devLink?: string; name?: string; email?: string } | undefined;
 const text = (f: FormData, key: string) => { const v = f.get(key); return typeof v === "string" ? v : ""; };
@@ -29,6 +29,7 @@ export async function join(_: FormState, f: FormData): Promise<FormState> {
   const back = { name, email: typed };
   if (!name) return { ...back, error: "Add the name your friends will see." };
   if (!email) return { ...back, error: "That email address doesn't look right." };
+  if (email === MAIL) return { ...back, error: "That's this site's own address. Sign in with Google to use it." };
   if (!auth.goodPassword(password)) return { ...back, error: SHORT };
   if (await auth.tooManySignUps(query)) return { ...back, error: "Too many people are signing up right now. Try again in an hour." };
   const id = await auth.register(query, { name, email, password, timeZone: text(f, "timeZone") });

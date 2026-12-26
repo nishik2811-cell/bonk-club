@@ -244,7 +244,7 @@ These are all my calls.
 
 - **NVIDIA:** free, but only for testing. Its trial terms rule out "production" use and making the service available to others, so a live site for your friends probably isn't covered. They also ban personal data in prompts, and let NVIDIA use what you send to improve its products.
 - **Search:** free at this size. a plan takes 3 to 6 searches, so 10 people each making 10 plans a month is 300 to 600 of the 1,000 free searches.
-- **Limits:** 8 searches per plan and 10 new plans per person in 30 days (50 for whoever runs the site), and 40 chat messages (200). The planner page says how many plans are left. Weekly updates don't search.
+- **Limits:** 8 searches per plan and 10 new plans per person in 30 days (50 for whoever runs the site), and 40 chat messages (200). The planner page says how many plans are left. The admin can change the number for everyone or for one person. Weekly updates don't search.
 
 **Still to decide before friends use the planner:** which AI provider to run it on, since NVIDIA's free access is for testing. Nothing before step 9 depends on this.
 

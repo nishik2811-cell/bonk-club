@@ -9,6 +9,7 @@ import * as f from "../lib/friends.ts";
 import * as g from "../lib/goals.ts";
 import * as groups from "../lib/groups.ts";
 import * as p from "../lib/profile.ts";
+import { MAIL } from "../lib/site.ts";
 
 const q = await localDb(process.argv[2]), zone = "Asia/Kolkata", today = dayFor(zone), ago = (n: number) => addDays(today, -n);
 const wave = (n: number) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1; // the same "random" numbers every time
@@ -24,6 +25,8 @@ async function studyDays(id: string, goalId: string, from: number, to: number, b
   for (let d = from; d >= to; d--) { const rounds = Math.max(0, Math.round(base + wave(d + base * 7) * 4 - 1)); for (let r = 0; r < rounds; r++) await round(id, goalId, d, `${String(9 + r).padStart(2, "0")}:05`, 25, subjects[(d + r) % subjects.length]); }
 }
 const [asha, ravi, meera, kabir, zoya, dev] = [await person("Asha Test"), await person("Ravi Test"), await person("Meera Test"), await person("Kabir Test"), await person("Zoya Test"), await person("Dev Test")];
+// The site's own account, which has the admin page.
+const cat = (await a.googleSignIn(q, { sub: "site", email: MAIL, name: "Bong Cat" }, zone)) as { id: string }; await a.resetPassword(q, (await a.emailToken(q, cat.id, "reset", 1))!, "test horse 42");
 const aStudy = await goal(asha, 40, "Study", 100), aGym = await goal(asha, 40, "Gym", null);
 await studyDays(asha, aStudy, 40, 1, 4, ["Physics", "Chemistry", "Maths", "English", "Biology", "History", "Coding"]);
 for (let d = 40; d >= 1; d--) if (wave(d) > 0.18 || d < 8) { await g.tick(q, asha, ago(d), ago(d), aGym, true); if (d < 8 || wave(d) > 0.5) { const i = (await g.dayItems(q, asha, ago(d)))[0]; if (!i.done) await g.addMinutes(q, asha, ago(d), ago(d), aStudy, 100 - i.minutes); } }

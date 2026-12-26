@@ -94,9 +94,10 @@ create table if not exists friendships (
   check (from_id <> to_id)
 );
 create unique index if not exists one_row_per_pair on friendships (least(from_id, to_id), greatest(from_id, to_id));
+alter table users add column if not exists banned_at timestamptz; -- by the admin: can't sign in, and drops off everyone's lists until it's undone
 create or replace view friends as
-  select from_id as user_id, to_id as friend_id from friendships where accepted_at is not null
-  union all select to_id, from_id from friendships where accepted_at is not null;
+  select a.user_id, a.friend_id from (select from_id as user_id, to_id as friend_id from friendships where accepted_at is not null
+  union all select to_id, from_id from friendships where accepted_at is not null) a where not exists (select 1 from users u where u.id = a.friend_id and u.banned_at is not null);
 -- Study groups. Being asked in is a row without a joined_at; whoever joined first runs the group.
 create table if not exists study_groups (
   id bigint generated always as identity primary key,
@@ -284,6 +285,9 @@ alter table study_groups add column if not exists picture_key text unique;
 alter table study_groups add column if not exists picture bytea;
 alter table classroom add column if not exists problem text; -- why the last check didn't work, see TROUBLE in lib/named.ts
 alter table homework add column if not exists hidden boolean not null default false; -- they don't want to see it here; it stays in Classroom
+alter table users add column if not exists seen_on date; -- the last day they opened the site, in their own time zone
+alter table users add column if not exists plan_limit int; -- new plans in 30 days, when the admin gave them their own number
+create table if not exists site (one boolean primary key default true check (one), plans int not null); -- what the admin changed for everyone
 create table if not exists plan_chat ( -- what was said about a plan
   id bigint generated always as identity primary key,
   plan_id bigint not null references plans on delete cascade,

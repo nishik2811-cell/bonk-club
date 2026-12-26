@@ -9,6 +9,7 @@ const PROBLEMS: Record<string, string> = {
   cancelled: "You left Google before finishing. Try again when you're ready.",
   unverified: "Google hasn't confirmed that email address yet.",
   deleted: "Your account is deleted, and everything in it.",
+  banned: "This account has been banned from the site. If you think that's a mistake, write to us.",
   other_google: "That email is already used with a different Google account here.",
 };
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {

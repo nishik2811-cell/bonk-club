@@ -14,9 +14,10 @@ export const getReady = () => Promise.all([script("https://accounts.google.com/g
 
 let token: { value: string; until: number } | undefined;
 const allow = (client: string) => token && token.until > Date.now() ? Promise.resolve(token.value) : new Promise<string | null>((ok, no) => {
+  if (navigator.userActivation?.isActive === false) return no(new Error("Google took a while to get ready. Press Open Google's window to carry on.")); // the click is too old, so the browser would block it
   g().accounts.oauth2.initTokenClient({ client_id: client, scope: SCOPE, include_granted_scopes: false, prompt: "select_account",
     callback: (r: any) => { if (!r.access_token) return ok(null); token = { value: r.access_token, until: Date.now() + (Number(r.expires_in) - 120) * 1000 }; ok(token.value); },
-    error_callback: (e: any) => (e?.type === "popup_closed" ? ok(null) : no(new Error(e?.type === "popup_failed_to_open" ? "Your browser blocked Google's window. Click the blocked window sign at the end of the address bar and choose to always allow it, then open it again here." : "Google didn't answer. Try again."))) }).requestAccessToken();
+    error_callback: (e: any) => (e?.type === "popup_closed" ? ok(null) : no(new Error(e?.type === "popup_failed_to_open" ? "A pop-up blocker stopped Google's window. If you have an ad or pop-up blocking extension, pause it for this site. If not, allow pop-ups for this site in your browser's settings. Then press Open Google's window." : "Google didn't answer. Try again."))) }).requestAccessToken();
 });
 const pick = ({ client, key }: NonNullable<DriveKeys>, access: string, only?: string[]) => new Promise<{ id: string; resourceKey?: string }[]>((ok) => {
   const p = g().picker, view = (mine?: boolean) => { const v = new p.DocsView(p.ViewId.DOCS).setMimeTypes([PDF, PPTX, PPT, SLIDES, DOC].join(",")).setMode(p.DocsViewMode.LIST); return mine === undefined ? v : v.setOwnedByMe(mine).setLabel("Shared with me"); };

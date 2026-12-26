@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cache } from "react";
 import { endLogin, personFor, SESSION_DAYS, startLogin } from "./auth.ts";
@@ -23,13 +24,17 @@ async function bots() {
 export const me = cache(async () => {
   const p = await personFor(query, (await cookies()).get("sid")?.value);
   if (p) await bots().catch((e) => console.error("bots:", e)); // nor may a bot
-  if (p) await settle(query, p.id, dayFor(p.time_zone)).catch((e) => console.error("plan:", e)); // a plan must never keep anyone out
+  const today = p && dayFor(p.time_zone);
+  if (p && p.seen !== today) await query("update users set seen_on = $2 where id = $1", [p.id, today]).catch((e) => console.error("seen:", e));
+  if (p) await settle(query, p.id, today!).catch((e) => console.error("plan:", e)); // a plan must never keep anyone out
   return p;
 });
 // Hits that haven't played yet and friend requests to answer, for the menu and the cartoon.
 export const inbox = cache(async () => { const p = await me(); return p ? waiting(query, p.id) : { hits: 0, asks: 0 }; });
 export async function letIn(userId: string) {
-  (await cookies()).set("sid", await startLogin(query, userId), { ...cookieOptions(), maxAge: SESSION_DAYS * 86400 });
+  const token = await startLogin(query, userId);
+  if (!token) redirect("/sign-in?problem=banned");
+  (await cookies()).set("sid", token, { ...cookieOptions(), maxAge: SESSION_DAYS * 86400 });
 }
 export async function letOut() {
   const jar = await cookies(), token = jar.get("sid")?.value;

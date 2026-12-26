@@ -22,11 +22,11 @@ export async function search(q: Query, me: string, typed: string) {
   const words = typed.trim().replace(/^@/, "").slice(0, 40).replace(/[\\%_]/g, "\\$&");
   if (words.replace(/\\/g, "").length < 2) return [];
   return q<Someone & { link: Link }>(
-    `select ${WHO}, ${LINK} from users u ${PAIR} where u.email_verified_at is not null and u.id <> $1 and (u.name ilike '%' || $2 || '%' or u.username ilike $2 || '%')
+    `select ${WHO}, ${LINK} from users u ${PAIR} where u.email_verified_at is not null and u.banned_at is null and u.id <> $1 and (u.name ilike '%' || $2 || '%' or u.username ilike $2 || '%')
      order by u.username = lower($3) desc, u.name, u.id limit 10`, [me, words, typed.trim().replace(/^@/, "")]);
 }
 export async function personByUsername(q: Query, me: string, username: string) {
-  const [p] = await q<Someone & { link: Link; time_zone: string; shows: boolean }>(`select ${WHO}, u.time_zone, ${may("u.id", "u.sees", "$1::bigint")} as shows, ${LINK} from users u ${PAIR} where u.username = $2 and u.email_verified_at is not null`, [me, username]);
+  const [p] = await q<Someone & { link: Link; time_zone: string; shows: boolean }>(`select ${WHO}, u.time_zone, ${may("u.id", "u.sees", "$1::bigint")} as shows, ${LINK} from users u ${PAIR} where u.username = $2 and u.email_verified_at is not null and u.banned_at is null`, [me, username]);
   return p ?? null;
 }
 
@@ -35,7 +35,7 @@ export async function personByUsername(q: Query, me: string, username: string) {
 export async function ask(q: Query, me: string, them: string) {
   if ((await q("update friendships set taken_back = false where from_id = $1 and to_id = $2 and taken_back returning 1", [me, them])).length) return false; // asked before: it's back on their list, without telling them again
   const [r] = await q<{ waiting: boolean }>(
-    `insert into friendships as f (from_id, to_id) select $1, u.id from users u where u.id = $2 and u.id <> $1 and u.email_verified_at is not null
+    `insert into friendships as f (from_id, to_id) select $1, u.id from users u where u.id = $2 and u.id <> $1 and u.email_verified_at is not null and u.banned_at is null
      on conflict (least(from_id, to_id), greatest(from_id, to_id)) do update set
        from_id = case when f.declined_at is null and not f.taken_back then f.from_id else excluded.from_id end, to_id = case when f.declined_at is null and not f.taken_back then f.to_id else excluded.to_id end,
        accepted_at = case when f.declined_at is null and not f.taken_back then coalesce(f.accepted_at, now()) end, declined_at = null, taken_back = false, created_at = now()

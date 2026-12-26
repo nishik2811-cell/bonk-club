@@ -16,7 +16,7 @@ export async function offerNotch(q: Query, userId: string, challenge: string) {
 export async function redeemNotch(q: Query, code: string, secret: string) {
   const [t] = await q<{ id: string }>(
     "update email_tokens set used_at = now() where token_hash = $1 and purpose = 'notch' and used_at is null and expires_at > now() returning user_id::text as id", [sha256(`${code}.${sha256(secret)}`)]);
-  return t ? startLogin(q, t.id, "notch") : null;
+  return (t && (await startLogin(q, t.id, "notch"))) || null;
 }
 export const hasNotch = async (q: Query, userId: string) => (await q("select 1 from logins where user_id = $1 and kind = 'notch' and expires_at > now() limit 1", [userId])).length > 0;
 export const dropNotch = (q: Query, userId: string) => q("delete from logins where user_id = $1 and kind = 'notch'", [userId]);

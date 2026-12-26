@@ -19,9 +19,9 @@ export function Daily({ days, you, them }: { days: { long: string; short: string
             {all.map((s, k) => <i key={k} className={k ? "them" : "you"} style={{ height: `${(s.values[i] / top) * 100}%` }} />)}
             {(days.length - 1 - i) % every === 0 && <small>{d.short}</small>}
           </div>))}</div>
-        {on !== null && <div className="tip" style={{ left: `${Math.min(86, Math.max(14, ((on + 0.5) / days.length) * 100))}%` }}><b>{days[on].long}</b>{all.map((s, k) => <span key={k}>{k ? s.name : "You"}<em style={{ fontStyle: "normal" }}>{minutesText(s.values[on])}</em></span>)}</div>}
+        {on !== null && <div className="tip" style={{ left: `${Math.min(86, Math.max(14, ((on + 0.5) / days.length) * 100))}%` }}><b>{days[on].long}</b>{all.map((s, k) => <span key={k}>{s.name}<em style={{ fontStyle: "normal" }}>{minutesText(s.values[on])}</em></span>)}</div>}
       </div>
-      <details className="table"><summary>Show as a table</summary><table><thead><tr><th scope="col">Day</th>{all.map((s, k) => <th key={k} scope="col">{k ? s.name : "You"}</th>)}</tr></thead><tbody>{days.map((d, i) => <tr key={i}><th scope="row">{d.long}</th>{all.map((s, k) => <td key={k}>{minutesText(s.values[i])}</td>)}</tr>)}</tbody></table></details>
+      <details className="table"><summary>Show as a table</summary><table><thead><tr><th scope="col">Day</th>{all.map((s, k) => <th key={k} scope="col">{s.name}</th>)}</tr></thead><tbody>{days.map((d, i) => <tr key={i}><th scope="row">{d.long}</th>{all.map((s, k) => <td key={k}>{minutesText(s.values[i])}</td>)}</tr>)}</tbody></table></details>
     </>
   );
 }

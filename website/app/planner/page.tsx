@@ -90,7 +90,7 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
         {!aiReady() ? <p>The planner isn&apos;t switched on yet. Whoever runs this site needs to add its two keys. Everything else works without it.</p>
           : waiting ? <p className="quiet">You can make another once you&apos;ve started or removed the new one.</p>
           : going.length >= MOST_PLANS ? <p className="quiet">That&apos;s {MOST_PLANS} plans, which is the limit. Remove one to make another.</p>
-          : !left ? <p className="quiet">You&apos;ve used your {most} new plans for these 30 days. You can still change the ones you have in their chat.</p>
+          : !left ? <p className="quiet">{most ? `You've used your ${most} new plans for these 30 days.` : "You can't make new plans right now."} You can still change the ones you have in their chat.</p>
           : all.length ? <details className="add" open={Boolean(failed || aim)}><summary>Make another plan</summary>{make}</details> : make}
         <p className="quiet"><Link href="/timetable">Your class timetable</Link>, filled in from a photo.</p>
       </section>
