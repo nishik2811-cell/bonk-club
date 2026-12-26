@@ -1,6 +1,5 @@
 // Goals and check-ins. The rule behind most of this: nothing you do today can make today easier.
 // New goals start today; changing which days or how long, or removing a goal, starts tomorrow.
-import { deleteAccount } from "./auth.ts";
 import type { Query } from "./db.ts";
 import { addDays, weekday } from "./days.ts";
 import { may, type Sees } from "./sees.ts";
@@ -115,11 +114,4 @@ export async function undoMinutes(q: Query, userId: string, today: string, day: 
   const gone = await q(`delete from sessions where id = (select s.id from sessions s join goals g on g.id = s.goal_id
     where g.user_id = $1 and g.id = $2 and s.day = $3::date and s.added_minutes is not null order by s.id desc limit 1) returning id`, [userId, id, day]);
   return gone.length > 0;
-}
-
-// Only whoever runs the group can remove someone, and not themselves. Everything that person saved goes too.
-export async function removePerson(q: Query, runnerId: string, id: string) {
-  const [ok] = await q("select 1 from users where id = $2 and id <> $1 and not runs_group and exists (select 1 from users where id = $1 and runs_group)", [runnerId, id]);
-  if (ok) await deleteAccount(q, id);
-  return Boolean(ok);
 }

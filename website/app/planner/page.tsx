@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Hero } from "../hero";
 import { Links, PlanToday, shortDay, Topics } from "./parts";
@@ -32,6 +33,7 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
           {plan.note && <p className="quiet">{plan.note}</p>}
           <Topics plan={plan} topics={topics} today={today} />
           <p className="quiet">Miss a day and its time is shared over the days left. Study extra and they get shorter.</p>
+          <p className="quiet"><Link href="/timetable">Your class timetable</Link></p>
           <Stop />
         </section>
       </>
@@ -60,6 +62,7 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
       <Hero on="planner"><h1>Plan with AI</h1></Hero>
       <section className="page">
         {plan?.problem && <p className="problem">{plan.problem}</p>}
+        <p className="quiet"><Link href="/timetable">Your class timetable</Link>, filled in from a photo.</p>
         {aiReady() ? <><p>Say what you want and how long you have. It reads up on it, writes a plan for each day with links, and changes it when you miss a day.</p><PlanForm start={start} /></>
           : <p>The planner isn&apos;t switched on yet. Whoever runs this site needs to add its two keys. Everything else works without it.</p>}
       </section>

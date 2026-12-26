@@ -492,3 +492,20 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
 .podium i { width: 100%; margin-top: 10px; padding-top: 10px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--ink) 13%, transparent); font-style: normal; font-size: 30px; line-height: 1; font-weight: 700; height: 54px; }
 .podium .place-1 i { height: 118px; background: var(--hot); color: #1a0902; font-size: 44px; } .podium .place-2 i { height: 84px; } .podium .place-1 .face { width: 56px; height: 56px; font-size: 21px; outline: 2px solid var(--hot); outline-offset: 3px; }
 .places { border-top: 1px solid var(--ink); } .places li { grid-template-columns: 22px 1fr auto; } .places li:first-child { border-top: 0; } .places li > div { min-width: 0; display: grid; } .places small { grid-column: auto; } .places .me strong, .places .me i { color: var(--alert); }
+
+/* The timetable. One day at a time where there's little room, the whole week where there's more. */
+.page:has(> .timetable) { width: 100%; } .page:has(> .timetable) > :not(.timetable) { max-width: 640px; }
+.timetable { container-type: inline-size; margin-top: 24px; }
+.week-days { margin-top: 18px; } .week-days ul { list-style: none; padding: 0; margin: 8px 0; } .week-days section:not([data-shown]) { display: none; } .week-days h2 { margin: 0; }
+.class { display: grid; gap: 2px; width: 100%; min-height: 0; padding: 10px 0; border-radius: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+.class:hover { background: none; color: inherit; border-color: currentColor; } .class > span { font: 500 12px var(--mono), monospace; color: var(--soft); } .class b { font-size: 16px; line-height: 1.25; } .class small:empty { display: none; }
+.class.rest b { font-weight: 400; font-size: 14px; color: var(--soft); }
+@container (min-width: 700px) {
+  .timetable > .days { display: none; } .week-days { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); gap: 0 16px; } .week-days section:not([data-shown]) { display: block; } .week-days section[data-extra] { display: none; }
+  .class b { font-size: 14px; }
+}
+.class-edit { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 24px; border-radius: 10px; background: var(--panel); color: var(--ink); overflow: auto; } .class-edit h2 { margin: 0; font: 600 18px var(--sans), system-ui, sans-serif; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .pair[hidden] { display: none; } .edit-more > span { display: flex; gap: 18px; align-items: center; }
+.from-photo { display: grid; gap: 14px; justify-items: start; max-width: 380px; margin: 24px 0; } .from-photo .button { display: inline-grid; place-items: center; } .from-photo .button:focus-within { outline: 2px solid var(--hot); outline-offset: 2px; }
+.check-it { display: grid; gap: 14px; } .check-it .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; } .check-it img { display: block; max-width: 100%; max-height: 300px; border: 1px solid var(--line); border-radius: 6px; }
+.classes { list-style: none; padding: 0; } .classes li { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; } .classes li > span { flex: none; font: 500 13px var(--mono), monospace; color: var(--soft); } .classes div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .classes small { display: block; } .classes .past { opacity: .55; } .classes em { font: 500 12px var(--mono), monospace; text-transform: uppercase; color: var(--alert); }

@@ -190,3 +190,10 @@ export async function googleSignIn(q: Query, g: GoogleProfile, timeZone: string)
   await maybeRunGroup(q, made.id);
   return made;
 }
+
+// Only whoever runs the group can remove someone, and not themselves. Everything that person saved goes too.
+export async function removePerson(q: Query, runnerId: string, id: string) {
+  const [ok] = await q("select 1 from users where id = $2 and id <> $1 and not runs_group and exists (select 1 from users where id = $1 and runs_group)", [runnerId, id]);
+  if (ok) await deleteAccount(q, id);
+  return Boolean(ok);
+}

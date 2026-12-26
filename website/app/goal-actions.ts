@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { dayFor } from "@/lib/days";
 import { query } from "@/lib/db";
+import { removePerson as removeFor } from "@/lib/auth";
 import * as goals from "@/lib/goals";
 import { cleanSees } from "@/lib/sees";
 import { me } from "@/lib/session";
@@ -61,6 +62,6 @@ export async function undoMinutes(f: FormData) {
 }
 export async function removePerson(f: FormData) {
   const { person } = await start();
-  await goals.removePerson(query, person.id, idOf(text(f, "id")));
+  await removeFor(query, person.id, idOf(text(f, "id")));
   fresh();
 }

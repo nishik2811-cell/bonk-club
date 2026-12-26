@@ -232,6 +232,12 @@ create table if not exists pushes (  -- a phone or browser that shows notificati
   p256dh text not null,
   auth text not null,
   created_at timestamptz not null default now()
+);
+create table if not exists timetables (  -- only ever shown to the person it belongs to
+  user_id bigint primary key references users on delete cascade,
+  classes jsonb not null default '[]',
+  month text,                     -- how many photos the AI has read for them, and in which month
+  reads int not null default 0
 );`;
 
 export async function localDb(dir?: string): Promise<Query> {
