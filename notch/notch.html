@@ -134,7 +134,7 @@ function says() {
   if (!site.linked) return "CONNECT IT TO START";
   const t = site.timer, name = t?.subject || "Study";
   const short = (s) => (s.length > 18 ? s.slice(0, 17) + "…" : s);
-  return { none: picking ? "WHAT ARE YOU STUDYING?" : site.before ? `LAST TIME: ${short(site.before)}`.toUpperCase() : "READY WHEN YOU ARE", paused: "PAUSED", break: "BREAK · CAT NAP", ready: "BREAK'S OVER",
+  return { none: picking ? "WHAT'S IT FOR?" : site.before ? `LAST TIME: ${short(site.before)}`.toUpperCase() : "READY WHEN YOU ARE", paused: "PAUSED", break: "BREAK · CAT NAP", ready: "BREAK'S OVER",
     studying: `${short(name)} · ROUND ${t?.round} OF 4`.toUpperCase() }[doing()];
 }
 let picking = null; // the study goals to choose from, after Start new

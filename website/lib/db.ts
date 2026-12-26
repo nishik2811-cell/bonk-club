@@ -75,10 +75,12 @@ create unique index if not exists one_open_timer on sessions (user_id) where ope
 alter table users add column if not exists focus_minutes int not null default 25;
 alter table users add column if not exists break_minutes int not null default 5;
 alter table users add column if not exists long_break_minutes int not null default 15;
--- Every bit of study, typed in or timed. A round is worth at most its planned length, however long it's left.
-create or replace view studied as
+-- Every bit of time, typed in or timed. A round is worth at most its planned length, however long it's left.
+create or replace view timed as
   select goal_id, day, coalesce(added_minutes * 60, greatest(0, least(planned_minutes * 60,
     floor(extract(epoch from coalesce(ended_at, paused_at, now()) - started_at) - paused_seconds)::int))) as seconds from sessions;
+-- Only the study. The timer works for the gym or a guitar too, but that time never counts as studying.
+create or replace view studied as select goal_id, day, seconds from timed where exists (select 1 from goals g where g.id = goal_id and g.target_minutes is not null);
 -- Friends. A request is a row nobody has accepted yet; there is only ever one row between two people.
 alter table users add column if not exists username text unique;
 update users set username = coalesce(nullif(left(regexp_replace(lower(name), '[^a-z0-9]+', '', 'g'), 14), ''), 'friend') || '-' || id where username is null;

@@ -62,7 +62,7 @@ export async function subjects(q: Query, id: string, zone: string, range: number
   const all = (await q<{ name: string; seconds: number }>(
     `select min(name) as name, sum(seconds)::int as seconds from (
        select coalesce(s.subject, g.title) as name, coalesce(s.added_minutes * 60, greatest(0, least(s.planned_minutes * 60, floor(extract(epoch from coalesce(s.ended_at, s.paused_at, now()) - s.started_at) - s.paused_seconds)::int))) as seconds
-       from sessions s join goals g on g.id = s.goal_id where g.user_id = $1 and s.day between $2::date and $3::date) x group by lower(name) having sum(seconds) >= 60 order by 2 desc, 1`, [id, addDays(today, 1 - range), today]))
+       from sessions s join goals g on g.id = s.goal_id where g.user_id = $1 and g.target_minutes is not null and s.day between $2::date and $3::date) x group by lower(name) having sum(seconds) >= 60 order by 2 desc, 1`, [id, addDays(today, 1 - range), today]))
     .map((s) => ({ name: s.name, minutes: Math.floor(s.seconds / 60) }));
   const rest = all.slice(MOST_SUBJECTS).reduce((n, s) => n + s.minutes, 0);
   return rest ? [...all.slice(0, MOST_SUBJECTS), { name: "Everything else", minutes: rest }] : all;

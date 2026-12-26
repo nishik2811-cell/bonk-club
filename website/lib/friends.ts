@@ -11,7 +11,7 @@ export const HITS = ["bonk", "scratch", "slipper"] as const;
 export type Hit = (typeof HITS)[number];
 export const DID: Record<Hit, string> = { bonk: "bonked you", scratch: "scratched you", slipper: "threw a slipper at you" };
 export type CantHit = "studying" | "done" | "already" | "yours";
-export type Friend = Progress & { doing: "studying" | "break" | "paused" | null; subject: string; left: number; cant: CantHit | null };
+export type Friend = Progress & { doing: "studying" | "active" | "break" | "paused" | null; subject: string; left: number; cant: CantHit | null };
 
 // Someone who was turned down still sees "asked": nobody is told they were declined.
 export const LINK = `case when u.id = $1 then 'you' when f.accepted_at is not null then 'friend' when f.from_id = $1 then 'asked' when f.declined_at is null and f.from_id is not null then 'asking' else 'none' end as link`;
@@ -58,7 +58,7 @@ export const friendIds = async (q: Query, me: string) => (await q<{ id: string }
 
 // The same few words on every page.
 export const howToday = ({ done, total }: Friend["today"]) => (!total ? "Nothing set today" : done === total ? "All done today" : done ? `${done} of ${total} done` : "Nothing done yet");
-export const doingNow = (f: Pick<Friend, "doing" | "subject" | "left">) => ({ studying: `Studying${f.subject ? ` ${f.subject}` : ""}, ${f.left} min left`, break: `On a break, ${f.left} min left`, paused: "Paused" })[f.doing!];
+export const doingNow = (f: Pick<Friend, "doing" | "subject" | "left">) => ({ studying: `Studying${f.subject ? ` ${f.subject}` : ""}, ${f.left} min left`, active: `${f.subject || "Busy"}, ${f.left} min left`, break: `On a break, ${f.left} min left`, paused: "Paused" })[f.doing!];
 
 const finished = (p: Progress) => p.today.done === p.today.total;
 // Everything the friends page shows: how their day is going, whether they're studying, and whether you may hit them.
@@ -70,9 +70,9 @@ export async function peopleNow(q: Query, me: string, ids: string[], zone: strin
     q<{ from: string; to: string; day: string }>(`select from_id::text as "from", to_id::text as "to", day::text from pokes where from_id = $1 or to_id = $1`, [me])]);
   const mine = people.find((p) => p.id === me)!, hitOn = (from: string, to: Progress) => hits.some((h) => h.from === from && h.to === to.id && h.day === to.day);
   return people.filter((p) => p.id !== me).map((p): Friend => {
-    const t = timers.find((x) => x.id === p.id)!, doing = t.timer && t.timer.state !== "ready" ? t.timer.state : null;
+    const t = timers.find((x) => x.id === p.id)!, doing = t.timer && t.timer.state !== "ready" ? (t.timer.state === "studying" && !t.timer.study ? "active" : t.timer.state) : null;
     return { ...p, doing, subject: t.timer?.subject ?? "", left: !doing ? 0 : Math.ceil((doing === "paused" ? t.timer!.endsAt : t.timer!.endsAt - t.now) / 60e3),
-      cant: finished(p) ? "done" : doing === "studying" || doing === "break" ? "studying" : hitOn(me, p) ? "already" : hitOn(p.id, mine) && !finished(mine) ? "yours" : null };
+      cant: finished(p) ? "done" : doing && doing !== "paused" ? "studying" : hitOn(me, p) ? "already" : hitOn(p.id, mine) && !finished(mine) ? "yours" : null };
   }).sort((a, b) => Number(b.doing === "studying") - Number(a.doing === "studying") || Number(b.today.total > 0) - Number(a.today.total > 0) || a.name.localeCompare(b.name));
 }
 

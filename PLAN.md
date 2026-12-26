@@ -37,6 +37,7 @@ You asked for these while trying the site:
 - **Who sees what:** each goal can be for friends and your study groups, only you or everyone here. So can your streak, hours and badges.
 - **The AI planner reacts to a missed day by itself.** The missed time is shared over the days left, up to the most you said you can do in a day. If it no longer fits, you choose: finish later, more time a day, or fewer topics. This replaces the weekly rework by AI described below.
 - **Google Classroom:** connect it to see work you haven't handed in, with due dates, on Today. It can only read, and nobody else sees it. Free slots, marks and GPA are off the list.
+- **Timers for anything:** goals that are only ticked off (gym, guitar) have a Start timer button on Today too, with the same rounds, breaks and notch. That time is shown but never counts as study, and ticking the goal off stays by hand.
 - **Timetable:** upload a photo or screenshot and the AI fills in the times, classrooms, teachers and breaks (`website/lib/timetable.ts`). You check it next to your photo before it is saved, and can change, add or remove anything. Today shows the day's classes. Only you see it, the photo is not kept, and it needs the NVIDIA key. Ten photos a month each.
 
 ## What it's for

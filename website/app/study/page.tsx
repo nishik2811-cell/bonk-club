@@ -21,7 +21,7 @@ export default async function Study() {
     <>
       <Hero on="study">
         <p className="tag">Studied today</p>
-        <h1>{minutesText(target ? minutes : rounds.reduce((n, r) => n + r.minutes, 0))}{target > 0 && <small> of {minutesText(target)}</small>}</h1>
+        <h1>{minutesText(target ? minutes : rounds.reduce((n, r) => n + (r.study ? r.minutes : 0), 0))}{target > 0 && <small> of {minutesText(target)}</small>}</h1>
       </Hero>
       <section className="page">
         {!timed.length && !timer ? <FirstForm minutes={lengths.focus} />

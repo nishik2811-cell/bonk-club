@@ -155,6 +155,7 @@ button.row:hover .mark circle { stroke: var(--ink); }
 .done .bar i { background: var(--ink); }
 .by-hand { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; }
 .by-hand form:first-child { display: flex; gap: 8px; }
+.tick-row { display: flex; align-items: center; gap: 14px; } .tick-row .row { flex: 1; min-width: 0; } .timing { flex: none; display: flex; align-items: center; gap: 10px; } .by-hand .timing { margin-left: auto; }
 .by-hand input { width: 84px; padding: 7px 10px; }
 button.small { min-height: 40px; padding: 0 14px; font-size: 14px; background: transparent; color: inherit; border: 1px solid var(--line); }
 button.small:hover { border-color: currentColor; background: transparent; color: inherit; }

@@ -23,7 +23,6 @@ app.whenReady().then(async () => {
   await song(false); await wait(900);
   if (asked.at(-1) !== false) throw Error("it kept listening after the song stopped");
   if ((await best()).high > .1) throw Error("the wave kept dancing after the song stopped");
-  if (!deep.heard && process.platform !== "linux") console.log("why:", await win.webContents.executeJavaScript(`(async () => { const say = (p) => p.then((s) => { const r = s.getTracks().map((t) => t.kind + " " + t.readyState).join(); s.getTracks().forEach((t) => t.stop()); return r; }, (e) => e.name + ": " + e.message); return JSON.stringify({ speakers: (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput").map((d) => d.label), picture: await say(navigator.mediaDevices.getDisplayMedia({ video: true })), sound: await say(navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })) }); })()`, true));
   if (!deep.heard && !process.argv.includes("--need-sound")) console.log("sound: nothing heard on this computer, so the wave pretended:", deep.high > .2);
   else if (!deep.heard || Math.abs(deep.top - at[0]) > 1 || Math.abs(high.top - at[1]) > 1) throw Error("the wrong part moved");
   else console.log("sound passed");

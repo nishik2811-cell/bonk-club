@@ -48,7 +48,7 @@ export function ClockPanel({ timer, now, signedIn, notch }: { timer: Timer | nul
   }, [notch, key, router]);
   useEffect(() => { // the time left shows in the browser tab too
     if (!run || run.state === "ready") return;
-    const show = () => { const s = Math.ceil(leftOf(run) / 1000); document.title = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} ${{ studying: "studying", paused: "paused", break: "break" }[run.state as "studying"]}`; };
+    const show = () => { const s = Math.ceil(leftOf(run) / 1000); document.title = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} ${{ studying: timer?.study === false ? timer.subject : "studying", paused: "paused", break: "break" }[run.state as "studying"]}`; };
     show();
     const t = setInterval(show, 1000);
     return () => { clearInterval(t); document.title = APP; };
