@@ -23,7 +23,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       <Hero on="profile"><p className="tag">Only you can open this</p><h1>Admin</h1></Hero>
       <section className="page">
         <Row of={[["People", s.people], ["New this week", s.fresh], ["Here today", s.today], ["Here this week", s.week]]} />
-        <h2 className="tag soft">Everyone&apos;s study time</h2>
+        <h2 className="tag soft">Everyone&apos;s focus time</h2>
         <p className="quiet">{minutesText(s.minutes_week)} in the last 7 days, {minutesText(s.minutes)} in all.</p>
         <Daily days={s.days.map((d) => ({ long: date(d.day, { weekday: "short", day: "numeric", month: "short" }), short: date(d.day) }))} you={{ name: "Everyone", values: s.days.map((d) => d.minutes) }} them={null} />
         <h2 className="tag soft">What gets used</h2>

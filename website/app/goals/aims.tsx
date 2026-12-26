@@ -41,9 +41,9 @@ export function AimForm({ aim, today, onSaved }: { aim?: Aim; today: string; onS
       <fieldset><legend>How do you measure it?</legend>
         <div className="choices">
           <label><input type="radio" name="kind" value="steps" checked={!hours} onChange={() => count(false)} /><span>Steps to tick off</span></label>
-          <label><input type="radio" name="kind" value="hours" checked={hours} onChange={() => count(true)} /><span>Hours studied</span></label>
+          <label><input type="radio" name="kind" value="hours" checked={hours} onChange={() => count(true)} /><span>Hours of focus</span></label>
         </div></fieldset>
-      {hours ? <div className="length"><label><input name="hours" type="number" inputMode="numeric" min={1} max={5000} required defaultValue={aim?.hours ?? 200} /><span>hours in all, counted from your study time</span></label></div>
+      {hours ? <div className="length"><label><input name="hours" type="number" inputMode="numeric" min={1} max={5000} required defaultValue={aim?.hours ?? 200} /><span>hours in all, counted from your focus time</span></label></div>
         : !aim && <small>Add the steps once it's made, like chapters or exams.</small>}
       <SeesField sees={aim?.sees} />
       {state?.error && <p className="problem" role="alert">{state.error}</p>}

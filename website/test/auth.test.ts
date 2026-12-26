@@ -184,3 +184,11 @@ test("a flood of sign-ups nobody confirms makes new ones wait an hour", async ()
   await q("update users set email_verified_at = now() where email = 'bot0@example.com'");
   assert.equal(await a.tooManySignUps(q), false, "people who confirm don't count");
 });
+test("a username is free or it isn't, three free ones are offered, and changing it takes a PIN of its own", async () => {
+  const mk = async (name: string) => { const id = (await a.register(q, { name, email: `u${Math.random()}@example.com`, password: "long enough", timeZone: "UTC" }))!; await a.confirmEmail(q, (await a.emailToken(q, id, "confirm", 1))!); return id; };
+  const me = await mk("Zoé van Dam"), other = await mk("Zoe Dam"), ideas = await a.usernameIdeas(q, "Zoé van Dam");
+  assert.deepEqual(ideas, ["zoedam", "zoe_d", "zoe_studies"]); assert.equal(await a.setUsername(q, other, ideas[0]), null);
+  assert.deepEqual(await a.usernameIdeas(q, "Zoé van Dam"), ["zoe_d", "zoe_studies", "zoe"]); assert.equal((await a.usernameIdeas(q, "नेहा")).length, 3);
+  assert.match((await a.usernameProblem(q, me, " @ZoeDam "))!, /already has/); assert.match((await a.usernameProblem(q, other, "zoedam"))!, /already your/); assert.match((await a.usernameProblem(q, me, "a b"))!, /letters/); assert.match((await a.usernameProblem(q, me, "x_bot"))!, /already has/); assert.equal(await a.usernameProblem(q, me, "zoe_d"), null);
+  const made = await a.newPin(q, me, "username"); assert.ok("pin" in made); assert.equal(await a.checkPin(q, me, made.pin), "over", "it can't delete the account"); assert.equal(await a.checkPin(q, other, made.pin, "username"), "over"); assert.equal(await a.checkPin(q, me, made.pin, "username"), "right"); assert.equal(await a.checkPin(q, me, made.pin, "username"), "over");
+});

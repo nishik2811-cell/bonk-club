@@ -15,13 +15,13 @@ export function PlanForm({ start }: { start?: Start }) {
   const files = useLectures("plan"), [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY, span = start?.span ?? 28, inDays = span % 7 > 0 && span < 60, [few, setFew] = useState(span < 7);
   return (
     <form className="goal-form" data-lectures="plan" onInput={(e) => { const f = new FormData(e.currentTarget); setFew(f.get("unit") === "days" && Number(f.get("long")) < 7); }} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
-      <label><span>What do you want to get done?</span><input name="goal" required minLength={3} maxLength={200} defaultValue={start?.goal} placeholder="Finals in physics, chemistry and maths" autoComplete="off" /></label>
-      <label><span>Where are you now? (optional)</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="Halfway through the physics book" autoComplete="off" /></label>
+      <label><span>What do you want to get done?</span><input name="goal" required minLength={3} maxLength={200} defaultValue={start?.goal} placeholder="Finals in physics, a month of gym, editing my video…" autoComplete="off" /></label>
+      <label><span>Where are you now? (optional)</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="Halfway through the book, or a complete beginner" autoComplete="off" /></label>
       <LectureBox files={files} />
-      <fieldset><legend>How long do you have?</legend><div className="length"><input name="long" type="number" inputMode="numeric" required min={1} max={366} defaultValue={inDays ? span : Math.min(52, Math.ceil(span / 7))} aria-label="How long" /><select name="unit" aria-label="Days, weeks or months" defaultValue={inDays ? "days" : "weeks"}><option>days</option><option>weeks</option><option>months</option></select></div><small>{few ? "You'll study on every one of them, in a few short sittings." : "Only a day or two left? That works too: each day gets a few short sittings."}</small></fieldset>
+      <fieldset><legend>How long do you have?</legend><div className="length"><input name="long" type="number" inputMode="numeric" required min={1} max={366} defaultValue={inDays ? span : Math.min(52, Math.ceil(span / 7))} aria-label="How long" /><select name="unit" aria-label="Days, weeks or months" defaultValue={inDays ? "days" : "weeks"}><option>days</option><option>weeks</option><option>months</option></select></div><small>{few ? "You'll work on it on every one of them, in a few short sittings." : "Only a day or two left? That works too: each day gets a few short sittings."}</small></fieldset>
       <fieldset><legend>The most time you have in a day (optional)</legend><div className="length">
         <label><input name="hours" type="number" inputMode="numeric" min={0} max={16} defaultValue={minutes && Math.floor(minutes / 60)} /><span>hours</span></label>
-        <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes && minutes % 60} /><span>minutes</span></label></div><small>Leave it empty and the planner tells you how long to study each day.</small></fieldset>
+        <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes && minutes % 60} /><span>minutes</span></label></div><small>Leave it empty and the planner tells you how long to spend each day.</small></fieldset>
       <fieldset hidden={few}><legend>Which days?</legend><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="day" value={i} defaultChecked={Boolean(days & (1 << i))} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>
       <small>What you type goes to a search service and an AI, so leave out names and anything private.</small>
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
@@ -92,8 +92,8 @@ export function TakeIn({ plan, exams }: { plan: string; exams: string }) {
   return <section className="choose"><p><b>{exams} {exams.includes(" and ") ? "aren't" : "isn't"} in this plan yet.</b> The days left can be shared out again to make room. What you&apos;ve done stays.</p><button type="button" disabled={busy} onClick={() => go(() => giveRoom(plan, "topics"))}>Work it in</button></section>;
 }
 export const DropTopic = ({ plan, n, name }: { plan: string; n: number; name: string }) => <Drop name={name} drop={() => dropTopic(plan, n)} />;
-// The box beside a topic. "timed" is one the timer already finished, which can't be undone here.
-export function Tick({ plan, n, name, done, timed }: { plan: string; n: number; name: string; done: boolean; timed: boolean }) {
+// The box beside a topic, or beside a plan for its whole day. "timed" is one the timer already finished, which can't be undone here.
+export function Tick({ plan, n, name, done, timed }: { plan: string; n: number | number[]; name: string; done: boolean; timed: boolean }) {
   const [on, show] = useOptimistic(done), [problem, say] = useState(false), full = on || timed;
   return <span className={full ? "tick done" : "tick"}><button type="button" className="row" role="checkbox" aria-checked={full} aria-label={name} disabled={timed && !done} data-cursor={full ? "UNDO" : "TICK IT OFF"} onClick={() => startTransition(async () => { show(!on); say(!(await tickTopic(plan, n, !on).then(() => true, () => false))); })}><Mark done={full} /></button>{problem && <small className="warn" role="alert">Didn&apos;t save</small>}</span>;
 }
@@ -108,6 +108,6 @@ export function Ways({ exams, other, first }: { exams: React.ReactNode; other: R
 // Asks first. A draft hasn't put anything in their days yet.
 export function RemovePlan({ id, goal, draft, short }: { id: string; goal: string; draft?: boolean; short?: boolean }) {
   const [asking, ask] = useState(false), [busy, go] = useTransition();
-  return asking ? <div className="sure"><p>Remove “{goal}”? {draft ? "You haven't started it, so nothing else changes." : "Its days leave your calendar. Your study time and streak stay, and today still counts."}</p><button type="button" className="small danger" disabled={busy} onClick={() => go(() => (draft ? dropDraft() : stopPlan(id)))}>Remove it</button><button type="button" className="plain" autoFocus onClick={() => ask(false)}>Keep it</button></div>
+  return asking ? <div className="sure"><p>Remove “{goal}”? {draft ? "You haven't started it, so nothing else changes." : "Its days leave your calendar. Your focus time and streak stay, and today still counts."}</p><button type="button" className="small danger" disabled={busy} onClick={() => go(() => (draft ? dropDraft() : stopPlan(id)))}>Remove it</button><button type="button" className="plain" autoFocus onClick={() => ask(false)}>Keep it</button></div>
     : <button type="button" className="plain" onClick={() => ask(true)}>{short ? "Remove" : "Remove this plan"}<span className="sr">: {goal}</span></button>;
 }

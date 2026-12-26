@@ -139,7 +139,7 @@ export function Hits({ waiting }: { waiting: number }) {
   return (
     <>
       {hit && <div key={hit.id} ref={stage} className="strike" aria-hidden="true"><div className="pieces" />{hit.kind === "scratch" ? <Paw /> : <Cat kind={hit.kind} />}{hit.kind === "slipper" && <svg className="flying" viewBox="-30 -50 60 100"><Slipper /></svg>}</div>}
-      <div className="told" role="status">{landed > 0 && <div><p>{hits.slice(0, landed).map((h) => <span key={h.id}><b>{h.name}</b> {DID[h.kind]}. </span>)}</p><button type="button" className="plain" onClick={() => { mute(!muted); setMuted(!muted); }}>{muted ? "Unmute" : "Mute"}</button><button type="button" className="plain" onClick={close}>Close</button></div>}</div>
+      <div className="told" role="status">{landed > 0 && <div><p>{hits.slice(0, landed).map((h) => <span key={h.id}><b>{h.name}</b> {DID[h.kind]} you{h.why && ` for ${h.why}`}. </span>)}</p><button type="button" className="plain" onClick={() => { mute(!muted); setMuted(!muted); }}>{muted ? "Unmute" : "Mute"}</button><button type="button" className="plain" onClick={close}>Close</button></div>}</div>
     </>
   );
 }

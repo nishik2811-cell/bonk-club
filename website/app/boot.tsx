@@ -5,10 +5,10 @@ import { APP } from "@/lib/site";
 const [LEFT, RIGHT] = APP.toUpperCase().split(" ");
 
 // The opening: the cat looks about, the name slides in on both sides and closes up, the screen flares orange
-// and tears open from the middle. Once per tab, on the way in; a press or a key skips it.
+// and tears open from the middle. Once per tab on the way in, and on every reload; a press or a key skips it.
 const TEARS_AT = 3150, FLARE = 380, TEAR = 950; // ms
 // Runs before anything is drawn, so the page never flashes up first.
-export const BOOT = `try{if(/^\\/(sign-in)?$/.test(location.pathname)&&!sessionStorage.booted&&!matchMedia("(prefers-reduced-motion: reduce)").matches){sessionStorage.booted=1;window.bootAt=performance.now();document.documentElement.dataset.boot=""}}catch{}`;
+export const BOOT = `try{var look=localStorage.look;if(look)document.documentElement.dataset.look=look}catch{}try{if((performance.getEntriesByType("navigation")[0]?.type==="reload"||/^\\/(sign-in)?$/.test(location.pathname)&&!sessionStorage.booted)&&!matchMedia("(prefers-reduced-motion: reduce)").matches){sessionStorage.booted=1;window.bootAt=performance.now();document.documentElement.dataset.boot=""}}catch{}`;
 
 const going = () => "boot" in document.documentElement.dataset;
 // Runs now, or once the page has come into view. played: whether there was an opening at all.

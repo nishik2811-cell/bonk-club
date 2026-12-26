@@ -46,7 +46,7 @@ export async function talk(_: GoalState, f: FormData): Promise<GoalState> {
 }
 export async function dropDraft() { const p = await who(); await plan.dropDraft(query, p.id); fresh(); redirect("/planner"); }
 export async function stopPlan(id: string) { const p = await who(); await plan.stopPlan(query, p.id, p.today, idOf(id)); fresh(); redirect("/planner"); }
-export async function tickTopic(id: string, n: number, done: boolean) { const p = await who(); await plan.tickTopic(query, p.id, p.today, idOf(id), Number.isInteger(n) ? n : 0, done === true); fresh(); }
+export async function tickTopic(id: string, n: number | number[], done: boolean) { const p = await who(); await plan.tickTopic(query, p.id, p.today, idOf(id), [n].flat().filter((x) => Number.isInteger(x) && x > 0 && x < 1000), done === true); fresh(); }
 export async function dropTopic(id: string, n: number) { const p = await who(), ok = await plan.dropTopic(query, p.id, p.today, idOf(id), Number.isInteger(n) ? n : 0); fresh(); return ok; }
 export async function giveRoom(plan_: string, how: "time" | "date" | "topics") {
   const p = await who(), id = idOf(plan_);

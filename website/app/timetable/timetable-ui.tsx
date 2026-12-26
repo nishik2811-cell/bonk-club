@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { readPhoto, saveTimetable } from "../timetable-actions";
+import { readPhoto, saveTimetable, tellTimetable } from "../timetable-actions";
 import { WEEKDAYS } from "@/lib/days";
-import type { Class, Kind } from "@/lib/timetable";
+import type { Class, Kind, Line } from "@/lib/timetable";
 
 const LONGEST = 2000, MOST = 900_000; // the server turns away anything much bigger
 const KINDS: Record<Kind, string> = { lecture: "Lecture", lab: "Lab", tutorial: "Tutorial", break: "Break", other: "Other" };
@@ -47,6 +47,36 @@ function Edit({ start, fresh, done, remove, close }: { start: Class; fresh: bool
         <div className="edit-more"><button>{fresh ? "Add" : "Done"}</button><span>{!fresh && <button type="button" className="plain warn" onClick={remove}>Remove</button>}<button type="button" className="plain" onClick={close}>Cancel</button></span></div>
       </form>
     </dialog>
+  );
+}
+
+// Say what's different and it changes. It works on what's on the page, so also on a photo that isn't saved yet.
+function Talk({ classes, change }: { classes: Class[]; change: (next: Class[]) => void }) {
+  const [said, add] = useState<(Line & { undo?: Class[] })[]>([]), [typed, type] = useState(""), [busy, go] = useTransition(), [problem, say] = useState(""), log = useRef<HTMLDivElement>(null);
+  useEffect(() => { log.current!.scrollTop = log.current!.scrollHeight; }, [said.length, busy]);
+  const send = () => {
+    const text = typed.trim(); if (!text || busy) return;
+    type(""); say(""); add([...said, { mine: true, text }]);
+    go(async () => {
+      const r = await tellTimetable(text, classes, said.map(({ mine, text }) => ({ mine, text }))).catch(() => "That didn't go through. Check your connection and try again.");
+      if (typeof r === "string") { add(said); type((now) => now || text); return say(r); } // what they typed comes back
+      add((all) => [...all.map(({ undo, ...l }) => l), { mine: false, text: r.say, undo: r.classes && classes }]);
+      if (r.classes) change(r.classes);
+    });
+  };
+  return (
+    <section className="chat">
+      <div className="said" role="log" aria-label="Chat about your timetable" tabIndex={0} ref={log}>
+        <p>{classes.length ? "Something different this week, or did I read it wrong? Tell me and I'll change it." : "Tell me your classes and I'll put them in, like “Physics on Monday 9 to 10 in G1”."}</p>
+        {said.map((s, i) => <p key={i} className={s.mine ? "mine" : undefined}><span className="sr">{s.mine ? "You: " : "Planner: "}</span>{s.text}{s.undo && !busy && <button type="button" className="plain" onClick={() => { change(s.undo!); add(said.map(({ undo, ...l }) => l)); }}>Undo</button>}</p>)}
+        {busy && <div className="writing" role="status"><i aria-hidden="true" />Changing it…</div>}
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <textarea rows={1} maxLength={1000} aria-label="Tell the planner what to change in your timetable" placeholder="Physics moved to 3 on Tuesday" value={typed} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        <button disabled={busy || !typed.trim()}>Send</button>
+      </form>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+    </section>
   );
 }
 
@@ -94,6 +124,7 @@ export function Timetable({ saved, today, reads }: { saved: Class[]; today: numb
           ))}
         </div>
       </div>
+      {reads && <><h2 className="tag soft">Change something</h2><Talk classes={classes} change={change} /><p className="quiet">Your classes and what you type go to an AI at NVIDIA to be changed.</p></>}
       {!draft && classes.length > 0 && <>{upload}{clearing ? <div className="sure"><p>Remove the whole timetable?</p><button type="button" className="small danger" onClick={() => { clear(false); change([]); }}>Remove it</button><button type="button" className="plain" autoFocus onClick={() => clear(false)}>Keep it</button></div> : <button type="button" className="plain" onClick={() => clear(true)}>Remove timetable</button>}</>}
       {editing && createPortal(<Edit start={editing.start} fresh={editing.at < 0} close={() => edit(null)} remove={() => change(classes.filter((_, i) => i !== editing.at))} done={(c) => change(editing.at < 0 ? [...classes, c] : classes.map((x, i) => (i === editing.at ? c : x)))} />, document.body)}
     </>

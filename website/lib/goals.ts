@@ -16,7 +16,7 @@ export function cleanGoal(d: { title: string; days: number[]; timed: boolean; mi
   if (!title) return "Give the goal a name.";
   const days = d.days.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6).reduce((mask, n) => mask | (1 << n), 0);
   if (!days) return "Pick at least one day.";
-  if (d.timed && !(Number.isInteger(d.minutes) && d.minutes >= 5 && d.minutes <= MOST_MINUTES)) return "Pick a study time between 5 minutes and 16 hours.";
+  if (d.timed && !(Number.isInteger(d.minutes) && d.minutes >= 5 && d.minutes <= MOST_MINUTES)) return "Pick a time between 5 minutes and 16 hours.";
   return { title, days, targetMinutes: d.timed ? d.minutes : null, sees: d.sees };
 }
 
@@ -86,7 +86,7 @@ export async function dayItems(q: Query, userId: string, day: string, viewer = u
        coalesce((select minutes from (${LAST}) x), 0)::int as last
      from goals g where g.user_id = $1 and ${LIVE} and g.days & $3::int > 0 and ${may("g.user_id", "g.sees", "$4::bigint")} order by g.target_minutes is null, coalesce(g.line, g.id)`,
     [userId, day, 1 << weekday(day), viewer]);
-  return rows.map(({ ticked, ...r }) => ({ ...r, done: r.target_minutes ? r.minutes >= r.target_minutes : ticked }));
+  return rows.map(({ ticked, ...r }) => ({ ...r, done: ticked || (r.target_minutes !== null && r.minutes >= r.target_minutes) }));
 }
 
 // The newest bit of time on a goal's day, typed in or timed. Not the round the clock is still on.

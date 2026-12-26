@@ -16,7 +16,7 @@ export const WeekTable = ({ people, me, now }: { people: Progress[]; me: string;
       <thead>
         <tr><th scope="col"><span className="sr">Name</span></th>
           {WEEKDAYS.map((d, i) => <th key={d} scope="col" className={i === now ? "now" : undefined}><abbr title={d}>{d[0]}</abbr></th>)}
-          <th scope="col" className="number">Streak</th><th scope="col" className="number">Studied</th></tr>
+          <th scope="col" className="number">Streak</th><th scope="col" className="number">Focused</th></tr>
       </thead>
       <tbody>
         <More columns={10}>{people.map((p) => (

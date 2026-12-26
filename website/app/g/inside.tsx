@@ -32,7 +32,7 @@ export async function Inside({ group, person, asked }: { group: Group; person: {
         {hides && joined.length > 1 && <p className="quiet">You're not in the ranking or on the graph, because you keep your hours private. You can <Link href="/profile">show them to friends and groups</Link>.</p>}
         {hidden.length > 0 && <p className="quiet">{names(hidden)} {hidden.length === 1 ? "keeps" : "keep"} their hours private.</p>}
         <div className="chips"><nav aria-label="How far back">{RANGES.map((r) => <Link key={r} href={`/friends?group=${group.id}&days=${r}`} scroll={false} aria-current={r === range ? "true" : undefined}>{r} days</Link>)}</nav></div>
-        <h2 className="tag soft">Study time, adding up</h2>
+        <h2 className="tag soft">Focus time, adding up</h2>
         <p className="together"><b>{minutesText(together)}</b> {joined.length > 1 ? "together" : "so far"} in the last {range} days</p>
         <Race me={person.id} people={s.scores.map((p) => ({ id: p.id, name: p.name, values: p.daily }))} days={s.days.map((d) => ({ long: date(d, { weekday: "short", day: "numeric", month: "short" }), short: range === 7 ? date(d, { weekday: "short" }) : date(d, { day: "numeric", month: "short" }) }))} />
         <h2 className="tag soft">Day by day this week</h2>

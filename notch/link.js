@@ -7,7 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 
 // The site runs on free plans, so ask gently: often only when something is about to happen.
-const RUNNING = 15e3, QUIET = 30e3, SOON = 5e3, GIVE_UP = 5 * 60e3;
+const QUIET = 15e3, NEAR = 3e3, SOON = 5e3, GIVE_UP = 5 * 60e3; // near: the site is open somewhere, so something may be pressed there
 
 module.exports = async (address, show, struck) => {
   const url = new URL(address), site = url.origin, file = path.join(app.getPath("userData"), "link.json");
@@ -40,17 +40,18 @@ module.exports = async (address, show, struck) => {
       if (mine !== turn) return; // a later press has already asked
       if (r.status === 401) { await keep(null); return show({ linked: false }); } // disconnected on the site
       if (!r.ok) throw new Error("site: " + r.status);
-      last = { linked: true, timer: d.timer, focus: d.focus, before: d.before, ahead: d.now - Date.now() };
+      last = { linked: true, timer: d.timer, focus: d.focus, before: d.before, near: d.near, ahead: d.now - Date.now() };
       const goals = what === "goals" && !d.timer ? d.goals ?? [] : null;
-      if (goals?.length === 1 && !d.before) return ask("start:" + goals[0].id); // nothing to choose between
+      if (goals?.length === 1) return ask("start:" + goals[0].id); // nothing to choose between
       show(goals?.length ? { ...last, goals } : last);
       if (!d.timer && (what === "start" || goals?.length === 0)) study(); // no study goal yet: name one there
     } catch {
       if (mine !== turn) return;
+      if (last) last.near = false; // no hurrying a site that isn't answering
       show({ linked: true, timer: null, focus: 25, ahead: 0, ...last, away: true }); // the countdown keeps going
     }
     const t = last?.timer, ends = t && (t.state === "studying" || t.state === "break") ? t.endsAt - Date.now() - last.ahead + 400 : Infinity;
-    again = setTimeout(ask, Math.max(1000, Math.min(Date.now() < eager ? SOON : t ? RUNNING : QUIET, ends)));
+    again = setTimeout(ask, Math.max(1000, Math.min(last?.near ? NEAR : Date.now() < eager ? SOON : QUIET, ends)));
   }
 
   // ---- connecting: the browser is sent to the site, and comes back to a door only this computer can reach

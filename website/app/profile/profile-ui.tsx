@@ -1,7 +1,7 @@
 "use client";
-import { useActionState, useState, useTransition } from "react";
-import { checkPin, deleteAccount, emailPin } from "../actions";
-import { answer, saveSees, saveUsername, share } from "../friend-actions";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { changeName, checkPin, deleteAccount, emailNamePin, emailPin } from "../actions";
+import { answer, saveSees, share } from "../friend-actions";
 import { removePerson } from "../goal-actions";
 import { SeesField } from "../sees";
 import type { Offer } from "@/lib/profile";
@@ -19,16 +19,39 @@ export function ShareForm({ offers }: { offers: Offer[] }) {
     </form>
   );
 }
-export function UsernameForm({ username }: { username: string }) {
-  const [state, act, busy] = useActionState(saveUsername, undefined);
+export function UsernameForm({ username, ideas, email }: { username: string; ideas: string[]; email: string }) {
+  const [state, send, busy] = useActionState(emailNamePin, undefined), [name, type] = useState(username), [closed, close] = useState(0);
+  if (state?.sent && state.sent !== closed) return <NamePin key={state.sent} name={state.name!} email={email} again={state.again} send={send} sending={busy} cancel={() => close(state.sent!)} />;
   return (
-    <form action={act}>
-      <label><span>Username</span><input name="username" defaultValue={username} key={username} maxLength={21} autoComplete="off" autoCapitalize="none" spellCheck={false} required /></label>
-      <small>Friends can find you with this. Letters, numbers and underscores.</small>
-      {state?.error ? <p className="problem" role="alert">{state.error}</p> : state?.saved ? <p role="status">Saved.</p> : null}
-      <div className="send"><button className="small" disabled={busy}>Save</button></div>
+    <form action={send}>
+      <label><span>Username</span><input name="username" value={name} onChange={(e) => type(e.target.value)} maxLength={21} autoComplete="off" autoCapitalize="none" spellCheck={false} required /></label>
+      <small>Friends find you with this, and nobody else can have the same one. Letters, numbers and underscores.</small>
+      {ideas.length > 0 && <div className="ideas"><small>These are free:</small>{ideas.map((i) => <button key={i} type="button" className="small" aria-pressed={name === i} onClick={() => type(i)}>{i}</button>)}</div>}
+      {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      <div className="send"><button className="small" disabled={busy || name.trim() === username}>{busy ? "Checking…" : "Change it"}</button></div>
     </form>
   );
+}
+function NamePin({ name, email, again, send, sending, cancel }: { name: string; email: string; again?: boolean; send: (f: FormData) => void; sending: boolean; cancel: () => void }) {
+  const [state, change, busy] = useActionState(changeName, undefined);
+  if (state?.saved) return <p role="status">You&apos;re @{name.trim().replace(/^@/, "").toLowerCase()} now.</p>;
+  return (
+    <form action={change} className="sure">
+      <input type="hidden" name="username" value={name} />
+      <p role="status">{again ? `We sent a PIN to ${email} less than a minute ago. Use that one, or wait a minute for a new one.` : `To check it's you, we sent a PIN to ${email}. It works for 15 minutes. Nothing there? Look in spam.`}</p>
+      <label className="pin"><span>PIN to become @{name.trim().replace(/^@/, "").toLowerCase()}</span><input name="pin" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required autoFocus /></label>
+      {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      <button className="small" disabled={busy}>{busy ? "Checking…" : "Change it"}</button><button className="plain" type="submit" formAction={send} formNoValidate disabled={sending}>Send a new PIN</button><button className="plain" type="button" onClick={cancel}>Keep my old one</button>
+    </form>
+  );
+}
+// Kept on this device only, and set before the page is drawn by BOOT.
+const LOOKS = { "": "Same as my device", light: "Light", dark: "Dark" };
+export function Look() {
+  const [look, set] = useState<string>();
+  useEffect(() => { try { set(localStorage.look ?? ""); } catch { set(""); } }, []);
+  const pick = (v: string) => { set(v); const page = document.documentElement.dataset; if (v) page.look = v; else delete page.look; try { if (v) localStorage.look = v; else delete localStorage.look; } catch {} };
+  return <fieldset className="look"><legend>Light or dark</legend><div className="choices">{Object.entries(LOOKS).map(([v, says]) => <label key={v}><input type="radio" name="look" checked={look === v} onChange={() => pick(v)} /><span>{says}</span></label>)}</div></fieldset>;
 }
 export function SeesForm({ sees }: { sees: Sees }) {
   const [state, act, busy] = useActionState(saveSees, undefined);

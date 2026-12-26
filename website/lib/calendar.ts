@@ -4,7 +4,7 @@ import { aimsOf } from "./aims.ts";
 import { homeworkOf } from "./classroom.ts";
 import { addDays, dayFor, daysText, weekday } from "./days.ts";
 import { cleanColor, named, type Color } from "./named.ts";
-import { activePlans, place, plain, rearrange, topicsOf } from "./plan.ts";
+import { activePlans, onCalendar, place, plain, rearrange, topicsOf } from "./plan.ts";
 
 export type Feel = 1 | 2 | 3; // easy, okay, hard
 export type ExamInput = { subject: string; day: string; at: string | null; feel: Feel; parts: string; color: Color };
@@ -83,7 +83,15 @@ export async function entriesOf(q: Query, me: string, zone: string, today: strin
     ...homework.map((h) => ({ day: dayFor(zone, new Date(h.due)), kind: "homework" as const, id: h.id, title: h.title, note: `${h.course} · ${time(h.due)}`, link: h.link })),
     ...[...again, ...todos].map((t) => ({ day: t.day!, kind: "todo" as const, id: t.id, title: t.title, note: t.days ? `To do · ${daysText(t.days)}` : "", color: t.color, done: t.done, repeats: t.days > 0 })),
     ...aims.filter((a) => !a.done).map((a) => ({ day: a.ends_on, kind: "aim" as const, id: a.id, title: a.title, note: "Long-term goal", link: "/goals" })),
-    ...plans.flatMap((plan, n) => place(plan, today).flatMap((p) => (p.day ? [{ day: p.day, kind: "plan" as const, id: `${plan.id}-${p.i}`, title: named(topics[n][p.i]), note: plans.length > 1 ? `Plan: ${plan.goal}` : "From your plan", color: exams.find((e) => e.subject === topics[n][p.i].exam)?.color, done: topics[n][p.i].done, link: `/planner?plan=${plan.id}` }] : []))),
+    ...plans.flatMap((plan, n) => { // only what they asked the planner to put here
+      const seen = new Set<string>();
+      return place(plan, today).flatMap((p) => {
+        const t = topics[n][p.i], title = (plan.calendar !== "all" && plan.calendar?.find((c) => c.topic === t.topic)?.as) || named(t), key = `${p.day} ${title}`;
+        if (!p.day || p.state === "done" || !onCalendar(plan, t.topic) || seen.has(key)) return [];
+        seen.add(key);
+        return [{ day: p.day, kind: "plan" as const, id: `${plan.id}-${p.i}`, title, note: plans.length > 1 ? `Plan: ${plan.goal}` : "From your plan", color: exams.find((e) => e.subject === t.exam)?.color, done: t.done, link: `/planner?plan=${plan.id}` }];
+      });
+    }),
   ];
   return all.filter((e) => e.day >= from && e.day <= to).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)); // sorting keeps the order above within a day
 }

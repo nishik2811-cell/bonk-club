@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as auth from "@/lib/auth";
 import { disconnect } from "@/lib/classroom";
@@ -99,6 +100,28 @@ export async function checkPin(_: PinState, f: FormData): Promise<PinState> {
   const p = await who(), r = await auth.checkPin(query, p.id, text(f, "pin"));
   if (r !== "right") return { error: r === "wrong" ? "That PIN isn't right. Check the newest email." : "That PIN doesn't work any more. Get a new one." };
   return { note: auth.signNote("delete", { id: p.id }, 10) };
+}
+// ---- a new username: it has to be free, then a PIN by email, then it changes
+export type NameState = { error?: string; sent?: number; again?: boolean; name?: string; saved?: boolean } | undefined;
+export async function emailNamePin(_: NameState, f: FormData): Promise<NameState> {
+  const p = await who(), name = text(f, "username").slice(0, 40), error = await auth.usernameProblem(query, p.id, name);
+  if (error) return { error, name };
+  const made = await auth.newPin(query, p.id, "username");
+  if ("no" in made) return made.no === "recent" ? { sent: Date.now(), again: true, name } : { name, error: `That's ${auth.PINS_A_DAY} PINs in a day, which is the limit. Try again tomorrow.` };
+  await sendMail({ to: p.email, name: p.name, subject: "Your PIN to change your username", pin: made.pin,
+    line: `Type this PIN on your profile to change your username. It works for ${auth.PIN_MINUTES} minutes.`,
+    note: "If you didn't ask for this, don't share the PIN. Nothing changes without it, but someone may be using your account, so sign out and choose a new password." });
+  return { sent: Date.now(), name };
+}
+export async function changeName(_: NameState, f: FormData): Promise<NameState> {
+  const p = await who(), name = text(f, "username"), error = await auth.usernameProblem(query, p.id, name);
+  if (error) return { error };
+  const r = await auth.checkPin(query, p.id, text(f, "pin"), "username");
+  if (r !== "right") return { error: r === "wrong" ? "That PIN isn't right. Check the newest email." : "That PIN doesn't work any more. Get a new one." };
+  const late = await auth.setUsername(query, p.id, name); // someone may have taken it a moment ago
+  if (late) return { error: late };
+  revalidatePath("/", "layout");
+  return { saved: true };
 }
 export async function deleteAccount(_: PinState, f: FormData): Promise<PinState> {
   const p = await who();

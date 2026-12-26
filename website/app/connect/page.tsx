@@ -8,7 +8,7 @@ import { me } from "@/lib/session";
 // Opened by the Connect button in the notch.
 export default async function Connect({ searchParams }: { searchParams: Promise<{ port?: string; challenge?: string; done?: string }> }) {
   const { port, challenge, done } = await searchParams, person = await me();
-  if (done) return <Door><h1>All connected</h1><p>Desk Cat and the site now share one timer.</p><Link className="button" href="/study">Start studying</Link></Door>;
+  if (done) return <Door><h1>All connected</h1><p>Desk Cat and the site now share one timer.</p><Link className="button" href="/study">Start focusing</Link></Door>;
   if (!goodAsk(port, challenge)) return <Door><h1>That didn't work</h1><p>Press Connect on Desk Cat again.</p><Link className="button" href="/">Home</Link></Door>;
   if (!person) return <Door><SignInForm google={googleReady()} notch={{ port: port!, challenge: challenge! }} /></Door>;
   return (

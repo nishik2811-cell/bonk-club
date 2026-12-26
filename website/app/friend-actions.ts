@@ -2,7 +2,6 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { setUsername } from "@/lib/auth";
 import { aimsOf } from "@/lib/aims";
 import { query } from "@/lib/db";
 import * as friends from "@/lib/friends";
@@ -30,7 +29,8 @@ export async function hit(id: string, kind: friends.Hit) {
   const why = friends.HITS.includes(kind) ? await friends.hit(query, p.id, p.time_zone, idOf(id), kind) : "gone";
   if (!why) {
     await stir(idOf(id));
-    after(() => tell(query, idOf(id), { title: `${p.name} ${friends.DID[kind]}`, body: "Go study!", url: "/", tag: `hit-${p.id}` }));
+    const what = await friends.lastWhy(query, p.id, idOf(id));
+    after(() => tell(query, idOf(id), { title: `${p.name} ${friends.DID[kind]} you`, body: `For ${what}. Go study!`, url: "/", tag: `hit-${p.id}` }));
   }
   fresh();
   return why;
@@ -50,12 +50,6 @@ export async function unshare(id: string) { const p = await who(); await profile
 export async function sawStory(id: string) { await profile.sawStory(query, (await who()).id, idOf(id)); } // no refresh: the ring changes once the viewer is closed
 export async function saveSees(_: ShareState, f: FormData): Promise<ShareState> {
   await query("update users set sees = $2 where id = $1", [(await who()).id, cleanSees(f.get("sees"))]);
-  fresh();
-  return { saved: Date.now() };
-}
-export async function saveUsername(_: ShareState, f: FormData): Promise<ShareState> {
-  const p = await who(), error = await setUsername(query, p.id, String(f.get("username") ?? ""));
-  if (error) return { error };
   fresh();
   return { saved: Date.now() };
 }

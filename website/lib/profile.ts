@@ -28,13 +28,13 @@ export async function facts(q: Query, id: string, zone: string, now = new Date()
 
 type Badge = { name: string; how: string; mark: string; got: (f: Facts) => boolean };
 const streak = (n: number): Badge => ({ name: `${n}-day streak`, how: `Finish ${n} days in a row`, mark: `${n} DAYS`, got: (f) => f.best >= n });
-const hours = (n: number): Badge => ({ name: `${n} hours`, how: `Study ${n} hours with the timer`, mark: `${n} HOURS`, got: (f) => f.minutes >= n * 60 });
+const hours = (n: number): Badge => ({ name: `${n} hours`, how: `Focus for ${n} hours with the timer`, mark: `${n} HOURS`, got: (f) => f.minutes >= n * 60 });
 export const BADGES: Record<string, Badge> = {
   "first-day": { name: "First full day", how: "Finish everything you set for a day", mark: "DAY ONE", got: (f) => f.days >= 1 },
   "streak-3": streak(3), "streak-7": streak(7), "streak-30": streak(30), "streak-100": streak(100),
   "hours-10": hours(10), "hours-50": hours(50), "hours-100": hours(100),
   "rounds-4": { name: "Four rounds", how: "Finish 4 rounds in one day", mark: "4 ROUNDS", got: (f) => f.rounds >= 4 },
-  "big-day": { name: "Big day", how: "Study 4 hours in one day", mark: "4 HOURS", got: (f) => f.longest >= 240 },
+  "big-day": { name: "Big day", how: "Focus for 4 hours in one day", mark: "4 HOURS", got: (f) => f.longest >= 240 },
   "early": { name: "Early bird", how: "Start and finish a round before most people are up, from 4 to 7am", mark: "4–7 AM", got: (f) => f.early },
   "friends-3": { name: "Good company", how: "Have 3 friends here", mark: "3 FRIENDS", got: (f) => f.friends >= 3 },
 };
@@ -55,7 +55,7 @@ export function offers(f: Facts, badges: string[], reached: { id: string; title:
   return [
     ...reached.map((a) => ({ kind: `aim-${a.id}`, title: `Reached “${a.title}”` })),
     ...(f.done_today ? [{ kind: "day", title: "Finished everything today" }] : []),
-    ...(f.today >= 10 ? [{ kind: "study", title: `Studied ${minutesText(f.today)} today` }] : []),
+    ...(f.today >= 10 ? [{ kind: "study", title: `Focused for ${minutesText(f.today)} today` }] : []),
     ...(f.streak >= 2 ? [{ kind: "streak", title: `${f.streak}-day streak` }] : []),
     ...badges.filter((b) => BADGES[b]).reverse().map((b) => ({ kind: b, title: `Earned “${BADGES[b].name}”` })),
   ];

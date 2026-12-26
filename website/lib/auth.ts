@@ -58,12 +58,27 @@ async function maybeRunGroup(q: Query, id: string) {
 
 // Everyone gets a username to be found by. It starts as their name, a dash and a number. Nobody can type a dash, so it can't clash with a chosen one.
 const nameThem = (q: Query, id: string) => q("update users set username = coalesce(nullif(left(regexp_replace(lower(name), '[^a-z0-9]+', '', 'g'), 14), ''), 'friend') || '-' || id where id = $1 and username is null", [id]);
+const TAKEN = "Someone already has that username.", tidyName = (typed: string) => typed.trim().toLowerCase().replace(/^@/, ""), GOOD = /^[a-z0-9_]{3,20}$/;
+// What's wrong with a username, or nothing. Asked before a PIN goes out, and again before it's used up.
+export async function usernameProblem(q: Query, userId: string, typed: string): Promise<string | null> {
+  const name = tidyName(typed);
+  if (!GOOD.test(name)) return "Use 3 to 20 letters, numbers or underscores.";
+  const [has] = await q<{ mine: boolean }>("select id = $2 as mine from users where username = $1", [name, userId]);
+  return has?.mine ? "That's already your username." : has || isBot(name) ? TAKEN : null;
+}
+// Three free ones made from their name.
+export async function usernameIdeas(q: Query, name: string): Promise<string[]> {
+  const [first = "friend", ...rest] = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(Boolean), last = rest.at(-1) ?? "";
+  const all = [...new Set([first + last, `${first}_${last[0] ?? "s"}`, `${first}_studies`, first, ...Array.from({ length: 30 }, (_, i) => `${first.slice(0, 16)}_${i + 2}`)])].filter((n) => GOOD.test(n) && !isBot(n));
+  const taken = new Set((await q<{ username: string }>("select username from users where username = any($1::text[])", [all])).map((u) => u.username));
+  return all.filter((n) => !taken.has(n)).slice(0, 3);
+}
 export async function setUsername(q: Query, userId: string, typed: string): Promise<string | null> {
-  const name = typed.trim().toLowerCase().replace(/^@/, "");
-  if (!/^[a-z0-9_]{3,20}$/.test(name)) return "Use 3 to 20 letters, numbers or underscores.";
-  if (isBot(name)) return "Someone already has that username.";
+  const name = tidyName(typed);
+  if (!GOOD.test(name)) return "Use 3 to 20 letters, numbers or underscores.";
+  if (isBot(name)) return TAKEN;
   try { await q("update users set username = $2 where id = $1", [userId, name]); return null; }
-  catch (e) { if ((e as { code?: string }).code === "23505") return "Someone already has that username."; throw e; }
+  catch (e) { if ((e as { code?: string }).code === "23505") return TAKEN; throw e; }
 }
 
 // ---- staying signed in
@@ -138,27 +153,28 @@ export async function resetPassword(q: Query, token: string, password: string) {
   return u?.id ?? null;
 }
 
-// ---- deleting your own account: a PIN by email first, so a phone left open isn't enough
+// ---- deleting your own account or changing your username: a PIN by email first, so a phone left open isn't enough
+export type PinFor = "delete" | "username";
 export const PIN_MINUTES = 15, PINS_A_DAY = 5;
 const pinHash = (userId: string, salt: string, pin: string) => `${salt}.${sign("pin", `${userId}:${salt}:${pin}`)}`;
-export async function newPin(q: Query, userId: string): Promise<{ pin: string } | { no: "recent" | "limit" }> {
+export async function newPin(q: Query, userId: string, use: PinFor = "delete"): Promise<{ pin: string } | { no: "recent" | "limit" }> {
   const pin = String(randomInt(1e6)).padStart(6, "0");
   const [made] = await q(
     `insert into email_tokens (token_hash, user_id, purpose, expires_at)
-     select $1, $2, 'delete', now() + make_interval(mins => $3)
-     where not exists (select 1 from email_tokens where user_id = $2 and purpose = 'delete' and created_at > now() - interval '1 minute')
-       and (select count(*) from email_tokens where user_id = $2 and purpose = 'delete' and created_at > now() - interval '1 day') < $4
-     returning 1`, [pinHash(userId, newToken(), pin), userId, PIN_MINUTES, PINS_A_DAY]);
+     select $1, $2, $5, now() + make_interval(mins => $3)
+     where not exists (select 1 from email_tokens where user_id = $2 and purpose = $5 and created_at > now() - interval '1 minute')
+       and (select count(*) from email_tokens where user_id = $2 and purpose = $5 and created_at > now() - interval '1 day') < $4
+     returning 1`, [pinHash(userId, newToken(), pin), userId, PIN_MINUTES, PINS_A_DAY, use]);
   if (made) return { pin };
-  const [recent] = await q("select 1 from email_tokens where user_id = $1 and purpose = 'delete' and created_at > now() - interval '1 minute'", [userId]);
+  const [recent] = await q("select 1 from email_tokens where user_id = $1 and purpose = $2 and created_at > now() - interval '1 minute'", [userId, use]);
   return { no: recent ? "recent" : "limit" };
 }
 // Only the newest PIN counts. The try is counted before it's compared, so many guesses sent at once can't slip past the limit.
-export async function checkPin(q: Query, userId: string, typed: string): Promise<"right" | "wrong" | "over"> {
+export async function checkPin(q: Query, userId: string, typed: string, use: PinFor = "delete"): Promise<"right" | "wrong" | "over"> {
   const [t] = await q<{ token_hash: string; tries: number }>(
     `update email_tokens set tries = tries + 1
-     where token_hash = (select token_hash from email_tokens where user_id = $1 and purpose = 'delete' order by created_at desc limit 1)
-       and used_at is null and expires_at > now() and tries < $2 returning token_hash, tries`, [userId, MAX_TRIES]);
+     where token_hash = (select token_hash from email_tokens where user_id = $1 and purpose = $3 order by created_at desc limit 1)
+       and used_at is null and expires_at > now() and tries < $2 returning token_hash, tries`, [userId, MAX_TRIES, use]);
   if (!t) return "over";
   if (!same(t.token_hash, pinHash(userId, t.token_hash.split(".")[0], typed.replace(/\D/g, "")))) return t.tries >= MAX_TRIES ? "over" : "wrong";
   const used = await q("update email_tokens set used_at = now() where token_hash = $1 and used_at is null returning 1", [t.token_hash]);

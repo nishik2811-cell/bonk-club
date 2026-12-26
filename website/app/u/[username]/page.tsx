@@ -38,7 +38,7 @@ export default async function Person({ params }: { params: Promise<{ username: s
         {years && <Years me={person.id} people={[them, person]} years={years} />}
         {(friend || items.length > 0) && <h2 className="tag soft">Today</h2>}
         {items.length ? <ul className="seen">{items.map((i) => <li key={i.id} className={i.done ? "done" : undefined}><span>{i.title}</span><small>{i.target_minutes ? `${minutesText(i.minutes)} of ${minutesText(i.target_minutes)}${i.by_hand ? `, ${minutesText(i.by_hand)} added by hand` : ""}` : i.done ? "Done" : "Not yet"}</small></li>)}</ul> : friend && <p className="quiet">Nothing to show for today.</p>}
-        {friend && <p className="tie"><HitButtons id={them.id} name={them.name} cant={friend.cant} /></p>}
+        {friend && <p className="tie"><HitButtons id={them.id} name={them.name} cant={friend.cant} by={friend.by} /></p>}
         {aims.length > 0 && <><h2 className="tag soft">Long-term goals</h2><ul className="aims">{aims.map((a) => <li key={a.id}><strong>{a.title}</strong><AimBar aim={a} today={today} /></li>)}</ul></>}
         {them.shows && <Badges got={badges.map((b) => b.badge)} locked={false} />}
         {friend && <div className="out"><Unfriend id={them.id} name={them.name} /></div>}

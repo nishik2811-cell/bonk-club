@@ -23,7 +23,7 @@ export function GoalForm({ goal, onSaved }: { goal?: Start; onSaved?: () => void
         <legend>How is it done?</legend>
         <div className="choices">
           <label><input type="radio" name="kind" value="tick" checked={!study} onChange={() => setStudy(false)} /><span>Tick it off</span></label>
-          <label><input type="radio" name="kind" value="study" checked={study} onChange={() => setStudy(true)} /><span>Study for a set time</span></label>
+          <label><input type="radio" name="kind" value="study" checked={study} onChange={() => setStudy(true)} /><span>Spend a set time on it</span></label>
         </div>
       </fieldset>
       {study && (

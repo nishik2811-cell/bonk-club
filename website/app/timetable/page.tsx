@@ -13,7 +13,7 @@ export default async function Page() {
   if (!person) redirect("/sign-in");
   return (
     <>
-      <Hero on="planner"><h1>Timetable</h1></Hero>
+      <Hero on="timetable"><h1>Timetable</h1></Hero>
       <section className="page"><Timetable saved={await timetableOf(query, person.id)} today={weekday(dayFor(person.time_zone))} reads={canRead()} /></section>
     </>
   );

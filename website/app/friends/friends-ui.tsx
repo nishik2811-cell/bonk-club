@@ -6,24 +6,29 @@ import { answer, find, hit } from "../friend-actions";
 import { More } from "../more";
 import { Face } from "../stories";
 import { isBot } from "@/lib/named";
-import { doingNow, howToday, type CantHit, type Friend, type Hit, type Link as Tie, type Someone } from "@/lib/friends";
+import { DID, doingNow, howToday, type CantHit, type Friend, type Hit, type Link as Tie, type Seen, type Someone } from "@/lib/friends";
 
-export function HitButtons({ id, name, cant }: { id: string; name: string; cant: CantHit | null }) {
+export function HitButtons({ id, name, cant, by }: { id: string; name: string; cant: CantHit | null; by: string | null }) {
   const [picking, pick] = useState(false), [landed, land] = useState(false), [busy, go] = useTransition();
   if (landed || cant === "already") return <small role="status">Hit sent</small>;
+  if (cant === "taken") return <small>{by ? `${by} got there first` : "Already hit today"}</small>;
   if (cant === "yours") return <small>Finish your day to hit back</small>;
   if (cant) return null;
   if (!picking) return <button className="small" type="button" onClick={() => pick(true)}>Hit</button>;
   const throwIt = (kind: Hit) => go(async () => { if (!(await hit(id, kind))) land(true); pick(false); });
   return <span className="weapons" role="group" aria-label={`Hit ${name} with`}>{(["bonk", "scratch", "slipper"] as Hit[]).map((k, i) => <button key={k} type="button" className="small" autoFocus={!i} disabled={busy} title={{ bonk: "Bonk", scratch: "Scratch", slipper: "Flying slipper" }[k]} aria-label={{ bonk: "Bonk", scratch: "Scratch", slipper: "Flying slipper" }[k]} onClick={() => throwIt(k)}><Weapon kind={k} /></button>)}</span>;
 }
+// So everyone sees who got hit, and what for.
+export const LatelyHit = ({ hits, today }: { hits: Seen[]; today: string }) => hits.length > 0 && (
+  <><h2 className="tag soft">Who got hit</h2><ul className="lately"><More>{hits.map((h) => <li key={h.id}><Weapon kind={h.kind} /><span><b>{h.from}</b> {DID[h.kind]} <b>{h.to}</b>{h.why && ` for ${h.why}`}</span><small>{h.day >= today ? "Today" : "Yesterday"}</small></li>)}</More></ul></>
+);
 // In a study group some of them may not be your friends: those get a way to add them, not to hit them.
 export function FriendRows({ friends, rings = {}, ties = {} }: { friends: Friend[]; rings?: Record<string, "fresh" | "seen">; ties?: Record<string, Tie> }) {
   return (
     <ul className="friends"><More>{friends.map((f) => (
       <li key={f.id}>
         <Link href={`/u/${f.username}`}><Face name={f.name} picture={f.picture} ring={rings[f.id]} /><span><b>{f.name}</b><small className={f.doing === "studying" || f.doing === "active" ? "live" : undefined}>{f.doing ? doingNow(f) : howToday(f.today)}{f.streak > 0 && ` · ${f.streak}-day streak`}{isBot(f.username) && " · Bot"}</small></span></Link>
-        {(ties[f.id] ?? "friend") === "friend" ? <HitButtons id={f.id} name={f.name} cant={f.cant} /> : <TieButton id={f.id} name={f.name} link={ties[f.id]} />}
+        {(ties[f.id] ?? "friend") === "friend" ? <HitButtons id={f.id} name={f.name} cant={f.cant} by={f.by} /> : <TieButton id={f.id} name={f.name} link={ties[f.id]} />}
       </li>
     ))}</More></ul>
   );

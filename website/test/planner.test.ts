@@ -35,7 +35,7 @@ test("a goal becomes a draft with real sources", async () => {
 });
 test("a few missing days are filled, a bad answer is asked for once more, then it says so", async () => {
   answer = () => days(6);
-  assert.equal((await p.topicsOf(q, ((await make(await person())) as p.Plan).id)).at(-1)!.topic, "Catch up and revise");
+  assert.equal((await p.topicsOf(q, ((await make(await person())) as p.Plan).id)).at(-1)!.topic, "Catch up");
   let k = 0; answer = () => (k++ ? days(7) : "sorry");
   assert.equal(((await make(await person())) as p.Plan).state, "draft"); assert.equal(k, 2);
   answer = () => days(3);

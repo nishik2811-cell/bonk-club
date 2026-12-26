@@ -9,7 +9,7 @@ const KEEP = 3600; // so a notch that was disconnected finds out within the hour
 const tag = (userId: string) => `quiet-${userId}`;
 const calm = (e: unknown) => { console.error("[quiet]", (e as Error).message); return null; };
 
-type Quiet = { focus: number; before: string | null };
+type Quiet = { focus: number; before: string | null; id?: string };
 export const quiet = async (key: string) => (await cache()?.get(sha256(key)).catch(calm)) as Quiet | null | undefined;
 
 // Something may have started while we were looking, so look back once more after saving.
@@ -17,10 +17,13 @@ export async function saveQuiet(key: string, userId: string, answer: Quiet, aske
   const c = cache();
   if (!c) return;
   try {
-    await c.set(sha256(key), answer, { ttl: KEEP, tags: [tag(userId)], name: "quiet" }); // the name is shown in Vercel, so never the key
+    await c.set(sha256(key), { ...answer, id: userId }, { ttl: KEEP, tags: [tag(userId)], name: "quiet" }); // the name is shown in Vercel, so never the key
     if (Number(await c.get(`stirred-${userId}`)) >= asked) await c.delete(sha256(key));
   } catch (e) { calm(e); }
 }
+// While someone has the site open, their notch looks every few seconds, because that's when they press things. Otherwise it takes its time.
+export async function here(userId: string) { await cache()?.set(`here-${userId}`, true, { ttl: 45, name: "here" }).catch(calm); }
+export const isHere = async (userId?: string) => Boolean(userId && (await cache()?.get(`here-${userId}`).catch(calm)));
 // Call it after anything a waiting notch should hear about: a round starts, a hit lands, lengths change, it's disconnected.
 export async function stir(userId: string) {
   const c = cache();

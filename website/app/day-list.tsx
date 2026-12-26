@@ -38,13 +38,13 @@ function TickRow({ item, day, timer }: { item: Item; day: string; timer?: string
   );
 }
 
-function StudyRow({ item, day, timer, children }: { item: Item; day: string; timer?: string; children?: React.ReactNode }) {
+function StudyRow({ item, day, timer, tick, children }: { item: Item; day: string; timer?: string; tick?: React.ReactNode; children?: React.ReactNode }) {
   const [state, act, busy] = useActionState(addMinutes, undefined);
   const target = item.target_minutes!, part = Math.min(1, item.minutes / target);
   return (
     <li className={item.done ? "done" : undefined}>
       <div className="row">
-        <Mark done={item.done} /><span>{item.title}</span>
+        {tick ?? <Mark done={item.done} />}<span>{item.title}</span>
         <b className="amount">{minutesText(item.minutes)} <i>/ {minutesText(target)}</i></b>
       </div>
       <div className="bar" role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(item.minutes, target)}><i style={{ width: `${part * 100}%` }} /></div>
@@ -63,7 +63,7 @@ function StudyRow({ item, day, timer, children }: { item: Item; day: string; tim
   );
 }
 
-// "under" is what goes below a goal: a plan's topics.
-export const DayList = ({ items, day, timer, under }: { items: Item[]; day: string; timer?: string; under?: Record<string, React.ReactNode> }) => (
-  <ul className="day">{items.map((i) => (i.target_minutes ? <StudyRow key={i.id} item={i} day={day} timer={timer}>{under?.[i.line]}</StudyRow> : <TickRow key={i.id} item={i} day={day} timer={timer} />))}</ul>
+// "under" is what goes below a goal: a plan's topics. "ticks" is the tick for all of them.
+export const DayList = ({ items, day, timer, under, ticks }: { items: Item[]; day: string; timer?: string; under?: Record<string, React.ReactNode>; ticks?: Record<string, React.ReactNode> }) => (
+  <ul className="day">{items.map((i) => (i.target_minutes ? <StudyRow key={i.id} item={i} day={day} timer={timer} tick={ticks?.[i.line]}>{under?.[i.line]}</StudyRow> : <TickRow key={i.id} item={i} day={day} timer={timer} />))}</ul>
 );

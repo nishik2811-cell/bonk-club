@@ -9,7 +9,7 @@ import { addDays, dayFor, daysText, minutesText } from "@/lib/days";
 import { query } from "@/lib/db";
 import { activePlans, examDays, MOST_PLANS, MOST_TRIMS, newPlan, pace, plansLeft, topicsOf, ways, type Plan } from "@/lib/plan";
 import { aiReady, examsAhead } from "@/lib/planner";
-import { chatOf } from "@/lib/plan-chat";
+import { ASK_CALENDAR, chatOf } from "@/lib/plan-chat";
 import { me } from "@/lib/session";
 
 export const maxDuration = 300; // the research goes on after the page has answered
@@ -35,13 +35,13 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
           {plan.trimming ? !said.length && <Waiting>Changing your plan…</Waiting> : added.length ? <TakeIn plan={plan.id} exams={added.map((e) => e.subject).join(" and ")} /> : !fits && <Choose plan={plan.id} exams={plan.exams} most={plan.minutes} minutes={w.minutes} ends_on={w.ends_on} topics={canChange ? (plan.exams ? 1 : w.topics) : 0} over={plan.count - w.kept} />}
           {plan.problem && <p className="problem">{plan.problem}</p>}
           <PlanToday plan={plan} topics={topics} today={today} />
-          {aiReady() && <><h2 className="tag soft">Change something</h2><Chat plan={plan.id} had={plan.lectures.map((l) => l.name)} first="How is it going? Tell me what isn't working, and I'll change the days you haven't started." said={said} busy={plan.trimming} hint="I was sick for two days" /></>}
+          {aiReady() && <><h2 className="tag soft">Change something</h2><Chat plan={plan.id} had={plan.lectures.map((l) => l.name)} first="How is it going? Tell me what isn't working, and I'll change the days you haven't started." said={plan.calendar ? said : [...said, { mine: false, text: ASK_CALENDAR }]} busy={plan.trimming} hint="I was sick for two days" /></>}
           <div className="leave"><RemovePlan id={plan.id} goal={plan.goal} /></div>
           <h2 className="tag soft">The whole plan</h2>
           {plan.note && <p className="quiet">{plan.note}</p>}
           <Topics plan={plan} topics={topics} today={today} />
-          <p className="quiet">Miss a day and its time is shared over the days left. Study extra and they get shorter.</p>
-          <p className="quiet"><Link href="/calendar">Your calendar</Link>, where you can change exam dates and times, and <Link href="/timetable">your class timetable</Link></p>
+          <p className="quiet">Miss a day and its time is shared over the days left. Do extra and they get shorter.</p>
+          <p className="quiet"><Link href="/calendar">Your calendar</Link>, where you can change exam dates and times</p>
         </section>
       </>
     );
@@ -53,7 +53,7 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
       <Hero on="planner"><p className="tag">Your plan is ready</p><h1>{plan.goal}</h1></Hero>
       <section className="page">
         {back}
-        <p>{days === 1 ? "1 study day" : `${days} study days`} of {minutesText(plan.daily)}{plan.count > days && ` in ${Math.round(plan.daily / plan.base)} sittings`}, starting today. That leaves room up to {minutesText(plan.minutes)} a day for catching up if you miss one.</p>
+        <p>{days === 1 ? "1 day" : `${days} days`} of {minutesText(plan.daily)}{plan.count > days && ` in ${Math.round(plan.daily / plan.base)} sittings`}, starting today. That leaves room up to {minutesText(plan.minutes)} a day for catching up if you miss one.</p>
         {plan.note && <p className="quiet">{plan.note}</p>}
         {plan.lectures.length > 0 && <><h2 className="tag soft">Your lectures</h2><ul className="chosen">{plan.lectures.map((l) => <li key={l.name}><span>{l.name}</span><small>{l.pages} {l.pages === 1 ? "page" : "pages"}{l.hours && `, ${l.hard === 3 ? "hard" : l.hard === 1 ? "easy" : "medium"}, about ${minutesText(Math.round(l.hours * 60))}`}{!l.text && ". Only pictures, so what's in it couldn't be read"}</small></li>)}</ul></>}
         {aiReady() && <Chat plan={plan.id} had={plan.lectures.map((l) => l.name)} first={`Does this look right? Tell me what to change: longer or shorter, other days, less time, or something you already know. ${plan.lectures.length ? "Add another lecture with +." : "There are no lectures in this plan. Add yours with + and I'll write it again from them."}`} said={said} busy={plan.trimming} hint="Make it 6 weeks" />}
@@ -92,7 +92,6 @@ export default async function Planner({ searchParams }: { searchParams: Promise<
           : going.length >= MOST_PLANS ? <p className="quiet">That&apos;s {MOST_PLANS} plans, which is the limit. Remove one to make another.</p>
           : !left ? <p className="quiet">{most ? `You've used your ${most} new plans for these 30 days.` : "You can't make new plans right now."} You can still change the ones you have in their chat.</p>
           : all.length ? <details className="add" open={Boolean(failed || aim)}><summary>Make another plan</summary>{make}</details> : make}
-        <p className="quiet"><Link href="/timetable">Your class timetable</Link>, filled in from a photo.</p>
       </section>
     </>
   );

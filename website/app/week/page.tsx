@@ -48,7 +48,7 @@ export default async function Week({ searchParams }: { searchParams: Promise<{ d
         </div>
 
         {friends.length > 0 ? <>
-          <h2 className="tag soft">Leaderboard, study time</h2>
+          <h2 className="tag soft">Leaderboard, focus time</h2>
           <ol className="board"><More keep={s.scores.findIndex((x) => x.id === id)}>{s.scores.map((x) => (
             <li key={x.id}><i>{x.rank}</i><b>{x.id === id ? "You" : <Link href={`/u/${x.username}`}>{x.name}</Link>}</b>
               <span className={`line ${x.id === id ? "you" : x.id === friend?.id ? "them" : ""}`} style={{ width: `${(x.minutes / most) * 100}%` }} /><strong>{minutesText(x.minutes)}</strong>
@@ -62,12 +62,12 @@ export default async function Week({ searchParams }: { searchParams: Promise<{ d
           ))}</More></ol> : <p>Nobody got hit in the last {range} days.</p>}
         </> : <p className="quiet"><Link href="/friends">Add a friend</Link> to see a leaderboard and compare your weeks.</p>}
 
-        <h2 className="tag soft">{them ? "Day by day" : "Your study time, day by day"}</h2>
+        <h2 className="tag soft">{them ? "Day by day" : "Your focus time, day by day"}</h2>
         <Daily days={s.days.map((d) => ({ long: date(d, { weekday: "short", day: "numeric", month: "short" }), short: range === 7 ? date(d, { weekday: "short" }) : short(d) }))} you={{ name: "You", values: mine.daily }} them={them} />
 
         <Years me={id} people={friend ? [{ id, name: "You" }, friend] : [{ id, name: "You" }]} years={years} />
 
-        {topics.length > 0 && <><h2 className="tag soft">What you studied</h2>
+        {topics.length > 0 && <><h2 className="tag soft">What you focused on</h2>
           <ul className="subjects">{topics.map((t) => <li key={t.name}><span>{t.name}</span><i className="line you" style={{ width: `${(t.minutes / mostTopic) * 100}%` }} /><strong>{minutesText(t.minutes)}</strong></li>)}</ul></>}
       </section>
     </>

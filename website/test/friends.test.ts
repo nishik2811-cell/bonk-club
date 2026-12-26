@@ -77,6 +77,20 @@ test("strangers and people still waiting for a yes see nothing and can't hit", a
   assert.equal(await f.hit(q, x, "UTC", asked, "bonk", NOON), "gone");
   assert.equal(await f.hit(q, x, "UTC", x, "bonk", NOON), "gone");
 });
+const old = (from: string, to: string, back: number) => q("insert into pokes (from_id, to_id, day, kind, why) values ($1, $2, $3::date - $4::int, 'bonk', 'unfinished goals')", [from, to, DAY, back]);
+test("only the first friend gets to hit, for a real reason, and friends of both see it", async () => {
+  const [x, z, y] = [await person("Asha"), await person("Zoya"), await person("Shreya")], stranger = await person(), other = await person();
+  await befriend(x, y); await befriend(z, y); await befriend(z, x); await befriend(other, y); const id = await gym(y);
+  const both = await Promise.all([f.hit(q, x, "UTC", y, "bonk", NOON), f.hit(q, z, "UTC", y, "slipper", NOON)]);
+  assert.deepEqual(both.map(String).sort(), ["null", "taken"]); const first = both[0] === null ? x : z, late = first === x ? z : x;
+  assert.equal(await f.hit(q, late, "UTC", y, "bonk", NOON), "taken"); assert.deepEqual([(await now(late, y))!.cant, (await now(late, y))!.by], ["taken", first === x ? "Asha" : "Zoya"]);
+  assert.deepEqual([(await now(other, y))!.cant, (await now(other, y))!.by], ["taken", null], "not their friend, so no name");
+  assert.deepEqual((await f.lately(q, late, DAY)).map((h) => [h.from, h.to, h.why]), [[first === x ? "Asha" : "Zoya", "Shreya", "unfinished goals"]]);
+  assert.equal((await f.lately(q, y, DAY))[0].to, "you"); assert.equal((await f.lately(q, first, DAY))[0].from, "You");
+  assert.deepEqual([(await f.lately(q, stranger, DAY)).length, (await f.lately(q, other, DAY)).length], [0, 0]);
+  await q("update users set sees = 'me' where id = $1", [y]); assert.equal((await f.lately(q, late, DAY)).length, 0); assert.ok(id);
+  assert.deepEqual([0, 1, 2, 6].map((rescue) => f.reason({ rescue })), ["unfinished goals", "missing a day", "missing a day", "breaking a 5-day streak"]);
+});
 test("one hit a day, only while something is unfinished", async () => {
   const x = await person("Asha"), y = await person();
   await befriend(x, y);
@@ -87,7 +101,7 @@ test("one hit a day, only while something is unfinished", async () => {
   assert.equal((await f.waiting(q, y)).hits, 1);
   const [one, two] = await Promise.all([f.takeHits(q, y), f.takeHits(q, y)]);
   assert.equal(one.length + two.length, 1, "it plays once");
-  assert.deepEqual({ ...[...one, ...two][0], id: "" }, { id: "", kind: "slipper", name: "Asha" });
+  assert.deepEqual({ ...[...one, ...two][0], id: "" }, { id: "", kind: "slipper", name: "Asha", why: "unfinished goals" });
   await g.tick(q, y, DAY, DAY, id, true);
   assert.equal((await now(x, y))!.cant, "done");
 });
@@ -119,7 +133,7 @@ test("old hits, and hits from someone you've unfriended, don't play", async () =
   const x = await person(), y = await person(), z = await person();
   for (const p of [x, z]) { await befriend(p, y); }
   await gym(y);
-  await f.hit(q, x, "UTC", y, "bonk", NOON); await f.hit(q, z, "UTC", y, "bonk", NOON);
+  await old(x, y, 1); await f.hit(q, z, "UTC", y, "bonk", NOON);
   await q("update pokes set created_at = now() - interval '3 days' where from_id = $1", [x]);
   await f.unfriend(q, y, z);
   assert.deepEqual(await f.takeHits(q, y), []);
@@ -133,11 +147,11 @@ test("the notch hears of a hit once, and the site still plays it", async () => {
   const [one, two] = await Promise.all([f.tellHits(q, y), f.tellHits(q, y)]);
   assert.deepEqual([...one, ...two].map((h) => [h.kind, h.name]), [["bonk", "Asha"]]);
   assert.equal((await f.takeHits(q, y)).length, 1, "the site hasn't played it yet");
-  await f.hit(q, z, "UTC", y, "scratch", NOON); await f.takeHits(q, y);
+  await old(z, y, 1); await f.takeHits(q, y);
   assert.deepEqual(await f.tellHits(q, y), [], "already played on the site");
-  await f.hit(q, gone, "UTC", y, "bonk", NOON); await f.unfriend(q, y, gone);
+  await old(gone, y, 2); await f.unfriend(q, y, gone);
   assert.deepEqual(await f.tellHits(q, y), []);
-  for (const p of more) await f.hit(q, p, "UTC", y, "slipper", NOON);
+  await old(more[0], y, 3); await old(more[1], y, 4);
   await q("update pokes set created_at = now() - interval '3 days' where from_id = $1", [more[0]]);
   assert.equal((await f.tellHits(q, y)).length, 1, "old ones are let go");
 });

@@ -20,7 +20,6 @@ export function Scroll({ says, children }: { says: Record<Place, string>; childr
   const stage = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), opening = useRef(false);
 
   useEffect(() => {
-    for (const [, p] of places) router.prefetch(p.href);
     const box = stage.current!, roll = track.current!, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cards = [...box.querySelectorAll<HTMLElement>(".card")], rows = [...box.querySelectorAll<HTMLElement>(".pick li:not(.ruler)")], ruler = box.querySelector<HTMLElement>(".ruler i")!;
     let at = -1, open = 0, last = 0, frame = 0, seen = -1, landed = Infinity;

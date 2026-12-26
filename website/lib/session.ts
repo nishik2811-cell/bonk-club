@@ -19,7 +19,7 @@ async function bots() {
   if (Date.now() - woke < 60e3) return;
   woke = Date.now();
   const hits = await wakeBots(query);
-  if (hits.length) after(() => Promise.all(hits.map(async (h) => { await stir(h.to); await tell(query, h.to, { title: `${h.name} ${DID[h.kind]}`, body: "Go study!", url: "/", tag: `hit-bot-${h.name}` }); })));
+  if (hits.length) after(() => Promise.all(hits.map(async (h) => { await stir(h.to); await tell(query, h.to, { title: `${h.name} ${DID[h.kind]} you`, body: `For ${h.why}. Go study!`, url: "/", tag: `hit-bot-${h.name}` }); })));
 }
 export const me = cache(async () => {
   const p = await personFor(query, (await cookies()).get("sid")?.value);

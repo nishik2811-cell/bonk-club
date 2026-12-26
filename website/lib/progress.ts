@@ -23,8 +23,8 @@ export const DAYS = `
   p as (select * from unnest($1::bigint[], $2::date[]) as p(user_id, today)),
   asked as (
     select p.user_id, p.today, d.day::date as day,
-      case when g.target_minutes is null then exists (select 1 from checkins c where c.goal_id = g.id and c.day = d.day::date)
-           else coalesce((select sum(s.seconds) from studied s where s.goal_id = g.id and s.day = d.day::date), 0) >= g.target_minutes * 60 end as done
+      exists (select 1 from checkins c where c.goal_id = g.id and c.day = d.day::date) -- ticked off, or all of the day's plan was
+        or coalesce((select sum(s.seconds) from studied s where s.goal_id = g.id and s.day = d.day::date) >= g.target_minutes * 60, false) as done
     from p join goals g on g.user_id = p.user_id
     cross join lateral generate_series(g.starts_on::timestamp, least(g.ends_on, p.today)::timestamp, interval '1 day') as d(day)
     where ${may("g.user_id", "g.sees", "$3::bigint")} and g.days & (1 << (extract(isodow from d.day)::int - 1)) > 0),

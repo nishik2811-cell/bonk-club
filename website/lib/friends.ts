@@ -9,9 +9,10 @@ export type Someone = { id: string; name: string; username: string; picture: str
 export type Link = "you" | "friend" | "asked" | "asking" | "none"; // asked: you've asked them. asking: they've asked you.
 export const HITS = ["bonk", "scratch", "slipper"] as const;
 export type Hit = (typeof HITS)[number];
-export const DID: Record<Hit, string> = { bonk: "bonked you", scratch: "scratched you", slipper: "threw a slipper at you" };
-export type CantHit = "studying" | "done" | "already" | "yours";
-export type Friend = Progress & { doing: "studying" | "active" | "break" | "paused" | null; subject: string; left: number; cant: CantHit | null };
+export const DID: Record<Hit, string> = { bonk: "bonked", scratch: "scratched", slipper: "threw a slipper at" };
+export type Seen = { id: string; kind: Hit; why: string | null; day: string; from: string; to: string }; // from and to: a name, or "You"
+export type CantHit = "studying" | "done" | "already" | "taken" | "yours";
+export type Friend = Progress & { doing: "studying" | "active" | "break" | "paused" | null; subject: string; left: number; cant: CantHit | null; by: string | null }; // by: the friend who hit them today, when it wasn't you
 
 // Someone who was turned down still sees "asked": nobody is told they were declined.
 export const LINK = `case when u.id = $1 then 'you' when f.accepted_at is not null then 'friend' when f.from_id = $1 and not f.taken_back then 'asked' when f.to_id = $1 and f.declined_at is null and not f.taken_back then 'asking' else 'none' end as link`;
@@ -60,7 +61,7 @@ export const friendIds = async (q: Query, me: string) => (await q<{ id: string }
 
 // The same few words on every page.
 export const howToday = ({ done, total }: Friend["today"]) => (!total ? "Nothing set today" : done === total ? "All done today" : done ? `${done} of ${total} done` : "Nothing done yet");
-export const doingNow = (f: Pick<Friend, "doing" | "subject" | "left">) => ({ studying: `Studying${f.subject ? ` ${f.subject}` : ""}, ${f.left} min left`, active: `${f.subject || "Busy"}, ${f.left} min left`, break: `On a break, ${f.left} min left`, paused: "Paused" })[f.doing!];
+export const doingNow = (f: Pick<Friend, "doing" | "subject" | "left">) => ({ studying: `Focusing${f.subject ? ` on ${f.subject}` : ""}, ${f.left} min left`, active: `${f.subject || "Focusing"}, ${f.left} min left`, break: `On a break, ${f.left} min left`, paused: "Paused" })[f.doing!];
 
 const finished = (p: Progress) => p.today.done === p.today.total;
 // Everything the friends page shows: how their day is going, whether they're studying, and whether you may hit them.
@@ -69,30 +70,41 @@ export const friendsNow = async (q: Query, me: string, zone: string, now = new D
 export async function peopleNow(q: Query, me: string, ids: string[], zone: string, now = new Date()): Promise<Friend[]> {
   if (!ids.length) return [];
   const [people, timers, hits] = await Promise.all([progress(q, me, [...ids, me], zone, now), timersNow(q, me, ids),
-    q<{ from: string; to: string; day: string }>(`select from_id::text as "from", to_id::text as "to", day::text from pokes where from_id = $1 or to_id = $1`, [me])]);
-  const mine = people.find((p) => p.id === me)!, hitOn = (from: string, to: Progress) => hits.some((h) => h.from === from && h.to === to.id && h.day === to.day);
+    q<{ from: string; to: string; day: string; name: string | null }>(`select from_id::text as "from", to_id::text as "to", day::text, (select u.name from friends f join users u on u.id = f.friend_id where f.user_id = $1 and f.friend_id = p.from_id) as name from pokes p where to_id = any($2::bigint[])`, [me, [...ids, me]])]);
+  const mine = people.find((p) => p.id === me)!, hitsOn = (to: Progress) => hits.filter((h) => h.to === to.id && h.day === to.day);
   return people.filter((p) => p.id !== me).map((p): Friend => {
     const t = timers.find((x) => x.id === p.id)!, doing = t.timer && t.timer.state !== "ready" ? (t.timer.state === "studying" && !t.timer.study ? "active" : t.timer.state) : null;
-    return { ...p, doing, subject: t.timer?.subject ?? "", left: !doing ? 0 : Math.ceil((doing === "paused" ? t.timer!.endsAt : t.timer!.endsAt - t.now) / 60e3),
-      cant: finished(p) ? "done" : doing && doing !== "paused" ? "studying" : hitOn(me, p) ? "already" : hitOn(p.id, mine) && !finished(mine) ? "yours" : null };
+    const taken = hitsOn(p), own = taken.some((h) => h.from === me);
+    return { ...p, doing, by: own ? null : taken.find((h) => h.name)?.name ?? null, subject: t.timer?.subject ?? "", left: !doing ? 0 : Math.ceil((doing === "paused" ? t.timer!.endsAt : t.timer!.endsAt - t.now) / 60e3),
+      cant: finished(p) ? "done" : doing && doing !== "paused" ? "studying" : own ? "already" : taken.length ? "taken" : hitsOn(mine).some((h) => h.from === p.id) && !finished(mine) ? "yours" : null };
   }).sort((a, b) => Number(b.doing === "studying") - Number(a.doing === "studying") || Number(b.today.total > 0) - Number(a.today.total > 0) || a.name.localeCompare(b.name));
 }
 
+// What a hit is for, as true as it can be. No goal is named: the friends who read it may not be allowed to see that goal.
+export const reason = (p: Pick<Progress, "rescue">) => (p.rescue > 2 ? `breaking a ${p.rescue - 1}-day streak` : p.rescue ? "missing a day" : "unfinished goals");
+// One hit a day for each person, from whoever gets there first, so nobody's page is hit over and over for the same thing.
 // Null when it landed, otherwise why it didn't. The same rules as the button, checked again here.
 export async function hit(q: Query, me: string, zone: string, them: string, kind: Hit, now = new Date()): Promise<CantHit | "gone" | null> {
   const f = (await friendsNow(q, me, zone, now)).find((p) => p.id === them);
   if (!f) return "gone";
   if (f.cant) return f.cant;
-  const made = await q("insert into pokes (from_id, to_id, day, kind) values ($1, $2, $3::date, $4) on conflict do nothing returning id", [me, them, f.day, kind]);
-  return made.length ? null : "already";
+  const made = await q("insert into pokes (from_id, to_id, day, kind, why) values ($1, $2, $3::date, $4, $5) on conflict do nothing returning id", [me, them, f.day, kind, reason(f)]);
+  return made.length ? null : "taken";
 }
-export type Landed = { id: string; kind: Hit; name: string };
+export const lastWhy = async (q: Query, me: string, them: string) => (await q<{ why: string | null }>("select why from pokes where from_id = $1 and to_id = $2 order by id desc limit 1", [me, them]))[0]?.why ?? "unfinished goals";
+// Who hit whom since yesterday, and what for. Only between people you're friends with, and not for someone who keeps how they're doing to themselves.
+export const lately = (q: Query, me: string, today: string) => q<Seen>(
+  `select p.id::text, p.kind, p.why, p.day::text, case when a.id = $1 then 'You' else a.name end as "from", case when b.id = $1 then 'you' else b.name end as "to"
+   from pokes p join users a on a.id = p.from_id join users b on b.id = p.to_id
+   where p.day >= $2::date - 1 and (a.id = $1 or exists (select 1 from friends f where f.user_id = $1 and f.friend_id = a.id)) and (b.id = $1 or exists (select 1 from friends f where f.user_id = $1 and f.friend_id = b.id))
+     and ${may("b.id", "b.sees", "$1::bigint")} order by p.id desc limit 20`, [me, today]);
+export type Landed = { id: string; kind: Hit; name: string; why?: string | null };
 // Each hit plays once, wherever it's opened first. Ones older than two days are let go.
 export async function takeHits(q: Query, me: string) {
   const rows = await q<Landed & { fresh: boolean }>(
     `update pokes p set seen_at = now() from users u where u.id = p.from_id and p.to_id = $1 and p.seen_at is null
-     returning p.id::text, p.kind, u.name, (p.created_at > now() - interval '2 days' and exists (select 1 from friends f where f.user_id = $1 and f.friend_id = p.from_id)) as fresh`, [me]);
-  return rows.filter((r) => r.fresh).sort((a, b) => Number(a.id) - Number(b.id)).map(({ id, kind, name }) => ({ id, kind, name }));
+     returning p.id::text, p.kind, p.why, u.name, (p.created_at > now() - interval '2 days' and exists (select 1 from friends f where f.user_id = $1 and f.friend_id = p.from_id)) as fresh`, [me]);
+  return rows.filter((r) => r.fresh).sort((a, b) => Number(a.id) - Number(b.id)).map(({ id, kind, name, why }) => ({ id, kind, name, why }));
 }
 // The notch gives a small heads-up once, and only for hits that haven't played on the site. The site still plays them in full.
 export const NOTCH_HITS = 3; // the newest few, so coming back to a pile of them doesn't take over

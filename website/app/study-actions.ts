@@ -16,18 +16,20 @@ const fresh = () => revalidatePath("/", "layout");
 
 export async function startRound(_: StudyState, f: FormData): Promise<StudyState> {
   const p = await who(), today = dayFor(p.time_zone);
-  let goal = text(f, "goal");
-  if (!goal) { // the first one is made here, unless another tab just did
+  let goal = text(f, "goal"), subject = text(f, "subject").trim();
+  if (goal === "new") { // the first daily goal is made here, unless another tab just did
     const timed = async () => (await myGoals(query, p.id, today)).find((g) => g.target_minutes)?.id ?? "";
     goal = await timed();
     if (!goal) {
-      const g = cleanGoal({ title: text(f, "title"), days: [0, 1, 2, 3, 4, 5, 6], timed: true, minutes: Number(text(f, "hours")) * 60 });
+      const g = cleanGoal({ title: subject.slice(0, 60), days: [0, 1, 2, 3, 4, 5, 6], timed: true, minutes: Number(text(f, "hours")) * 60 });
       if (typeof g === "string") return { error: g };
       if (!(await addGoal(query, p.id, today, g))) return { error: `That's the limit of ${MOST_GOALS} goals. Remove one first.` };
       goal = await timed();
+      subject = "";
     }
   }
-  const ok = /^\d{1,18}$/.test(goal) && (await timer.startRound(query, p.id, today, goal, text(f, "subject")));
+  if (!subject && f.has("new") && text(f, "goal") !== "new") subject = /^\d{0,18}$/.test(goal) ? await timer.newName(query, p.id, today, goal) : "";
+  const ok = /^\d{0,18}$/.test(goal) && (await timer.startRound(query, p.id, today, goal, subject));
   await stir(p.id);
   fresh();
   return ok ? { saved: Date.now() } : { error: "A round is already going, or that goal isn't there any more." };
@@ -42,6 +44,18 @@ export async function control(what: "pause" | "resume" | "end" | "stop" | "next"
   else if (what === "next") await timer.nextRound(query, p.id, dayFor(p.time_zone));
   await stir(p.id);
   fresh();
+}
+export async function removeRound(id: string) {
+  const p = await who(), ok = await timer.removeRound(query, p.id, dayFor(p.time_zone), /^\d{1,18}$/.test(String(id)) ? String(id) : "0");
+  await stir(p.id);
+  fresh();
+  return ok;
+}
+export async function renameRound(id: string, name: string, goal?: string) {
+  const p = await who(), ok = await timer.renameRound(query, p.id, dayFor(p.time_zone), /^\d{1,18}$/.test(String(id)) ? String(id) : "0", String(name), /^\d{0,18}$/.test(String(goal)) ? String(goal) : undefined);
+  await stir(p.id);
+  fresh();
+  return ok;
 }
 export async function disconnectNotch() { const p = await who(); await dropNotch(query, p.id); await stir(p.id); fresh(); }
 export async function saveLengths(_: StudyState, f: FormData): Promise<StudyState> {

@@ -49,6 +49,7 @@ test("an exam plan follows the dates, says what's hard, and starts out on pace",
   assert.equal(p.paceText(x, T), "");
   assert.deepEqual(t.filter((s) => s.startsWith("Maths")), ["Maths 1", "Maths 2", "Maths 3", "Maths 4", "Maths 5"]); assert.ok(t.lastIndexOf("Maths 5") < 5);
   assert.deepEqual((await c.examsOf(q, u, T)).map((e) => [e.at, e.planned]), [["10:00", true], ["10:00", true]]);
+  assert.ok(!(await c.entriesOf(q, u, "UTC", T, T, D(30))).some((e) => e.kind === "plan"), "a plan stays off it until they ask"); await q("update plans set calendar = '\"all\"' where user_id = $1", [u]);
   assert.ok((await c.entriesOf(q, u, "UTC", T, T, D(30))).some((e) => e.kind === "plan" && e.day === D(4) && e.title === "Maths 5" && e.color === "blue"));
 });
 test("falling behind asks for more before the next exam, not just before the last one", async () => {

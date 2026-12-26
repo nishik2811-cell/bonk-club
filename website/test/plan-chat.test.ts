@@ -67,7 +67,7 @@ test("an exam plan is shared out again without moving an exam", async () => {
 test("a bad answer or no days left leaves the plan alone, and it says so", async () => {
   const u = await draft(); let r = await tell(u, D(0), "hi", "sorry, no"); assert.match(r.said.at(-1)!, /couldn't answer/); assert.equal(r.now.trimming, false);
   await p.usePlan(q, u, D(0), "friends"); r = await tell(u, D(9), "one week", { say: "Okay.", length: "1 weeks" });
-  assert.match(r.said.at(-1)!, /no study days left/); assert.deepEqual([r.now.count, r.now.ends_on, r.now.trimming], [14, D(13), false]);
+  assert.match(r.said.at(-1)!, /no days left/); assert.deepEqual([r.now.count, r.now.ends_on, r.now.trimming], [14, D(13), false]);
 });
 test("one message at a time, only your own plan, forty in 30 days, and no starting it halfway", async () => {
   const u = await draft(), other = await person();
@@ -118,7 +118,7 @@ test("for exams, a subject with more to learn gets more days", async () => {
 test("with no time given, it says how long to study each day and plans with that", async () => {
   const u = await person(), d = { goal: "Physics finals", level: "", span: 14, days: 127, minutes: 0 }, r = (await ai.askForPlan(q, u, d, D(0))) as { id: string }; advice = { minutes: 148, why: "It's about 35 hours." };
   await ai.draftPlan(q, r.id, d, D(0)); const now = (await p.newPlan(q, u, D(0)))!;
-  assert.deepEqual([now.state, now.daily, now.count], ["draft", 150, 14]); assert.match(now.note!, /^I'd study about 2h\s30\smin a day for this\. It's about 35 hours\./);
+  assert.deepEqual([now.state, now.daily, now.count], ["draft", 150, 14]); assert.match(now.note!, /^I'd give this about 2h\s30\smin a day\. It's about 35 hours\./);
   assert.equal(ai.readAdvice('{"minutes": 5000}').minutes, 750); assert.throws(() => ai.readAdvice('{"minutes": "lots"}'));
 });
 test("an exam in two days gives every subject time, the next one's last", async () => {
@@ -159,4 +159,25 @@ test("when nothing says which lecture comes first it asks in the chat, and goes 
   const u = await draft({ lectures: [l("Joins"), l("Algebra")] }), plan = (await p.newPlan(q, u, D(0)))!; assert.match((await chat.chatOf(q, plan.id)).at(-1)!.text, /Joins, then Algebra\. Is that right/);
   const { now } = await tell(u, D(0), "algebra first", { say: "Okay.", change: "", order: [2, 1] }); assert.deepEqual(now.lectures.map((x) => [x.name, x.place]), [["Algebra", 1], ["Joins", 2]]); assert.match(asks.at(-1)!, /this order: Algebra, Joins/);
   const v = await draft({ lectures: [l("Joins", 9), l("Algebra", 5)] }); assert.deepEqual(await chat.chatOf(q, (await p.newPlan(q, v, D(0)))!.id), [], "with upload days there's nothing to ask");
+});
+test("one tick does a plan's whole day, the goal counts as done, and a day done early stays until tomorrow", async () => {
+  const { dayItems } = await import("../lib/goals.ts"), { progress } = await import("../lib/progress.ts");
+  const u = await draft({ span: 4, days: 127, minutes: 0 }), other = await person(); await p.usePlan(q, u, D(0), "friends"); const { id, goal_id } = (await p.activePlan(q, u, D(0)))!;
+  const at = async (day = D(0)) => p.place((await p.activePlan(q, u, day))!, day), on = async (day: string) => (await at()).filter((x) => x.day === day).map((x) => x.i + 1), done = async () => (await dayItems(q, u, D(0))).find((i) => i.line === goal_id)!.done;
+  const today = await on(D(0)), next = await on(D(1)); assert.ok(today.length && next.length);
+  await p.tickTopic(q, other, D(0), id, today, true); assert.equal(await done(), false);
+  await p.tickTopic(q, u, D(0), id, today.slice(1), true); assert.equal(await done(), today.length === 1);
+  await p.tickTopic(q, u, D(0), id, today, true); assert.equal(await done(), true); assert.deepEqual(await on(D(0)), today); assert.deepEqual((await progress(q, u, [u], "UTC", new Date(D(0) + "T12:00:00Z")))[0].today, { done: 1, total: 1 });
+  await p.tickTopic(q, u, D(0), id, next, true); assert.deepEqual(await on(D(1)), next, "tomorrow's stay where they are, ticked"); assert.equal(await done(), true);
+  assert.ok((await at(D(1))).filter((x) => x.day === D(1)).every((x) => !next.includes(x.i + 1)), "and tomorrow moves on to what's left");
+  await p.tickTopic(q, u, D(0), id, today, false); assert.equal(await done(), false);
+});
+test("a plan asks once about the calendar, and only what they want goes on it", async () => {
+  const { entriesOf } = await import("../lib/calendar.ts"), u = await draft({ span: 6, days: 127, minutes: 0 }); await p.usePlan(q, u, D(0), "friends");
+  const on = async () => (await entriesOf(q, u, "UTC", D(0), D(0), D(20))).filter((e) => e.kind === "plan").map((e) => e.title), none = { change: "", length: null };
+  assert.equal((await p.activePlan(q, u, D(0)))!.calendar, null); assert.deepEqual(await on(), []);
+  const first = await tell(u, D(0), "yes", { say: "It's on there.", ...none, calendar: "all" }); assert.deepEqual(first.said.slice(-3), [chat.ASK_CALENDAR, "yes", "It's on there."]); assert.match(asks.at(-1)!, /On their calendar: nothing/); assert.deepEqual(await on(), first.topics);
+  const some = await tell(u, D(0), "just the third", { say: "Done.", ...none, calendar: [{ n: 3, as: "Revision" }, { n: 99 }] }); assert.equal(some.said.filter((s) => s === chat.ASK_CALENDAR).length, 1, "asked once"); assert.deepEqual(await on(), ["Revision"]);
+  await tell(u, D(0), "how is it going?", { say: "Well.", ...none }); assert.match(asks.at(-1)!, /topic 3 as "Revision"/); assert.deepEqual(await on(), ["Revision"]);
+  await tell(u, D(0), "take it off", { say: "Done.", ...none, calendar: [] }); assert.deepEqual(await on(), []); assert.deepEqual((await tell(u, D(0), "ok", { say: "Good.", ...none })).now.calendar, []);
 });

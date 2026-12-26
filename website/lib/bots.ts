@@ -2,7 +2,7 @@
 // Nothing runs while nobody's here: the next visit fills in what they've done since. The same day always comes out the same.
 import type { Query } from "./db.ts";
 import { addDays, dayFor, weekday } from "./days.ts";
-import { hit, HITS, type Hit } from "./friends.ts";
+import { hit, lastWhy, HITS, type Hit } from "./friends.ts";
 import { makeGroup } from "./groups.ts";
 import { award, facts, share } from "./profile.ts";
 
@@ -36,7 +36,7 @@ export function roundsOf(b: Bot, day: string) {
   return all;
 }
 
-export type BotHit = { to: string; name: string; kind: Hit };
+export type BotHit = { to: string; name: string; kind: Hit; why: string };
 // Gives back who got hit, so they can be told.
 export async function wakeBots(q: Query, now = new Date()): Promise<BotHit[]> {
   const today = dayFor(ZONE, now), first = addDays(today, 1 - HISTORY), days = Array.from({ length: HISTORY }, (_, i) => addDays(first, i));
@@ -69,7 +69,7 @@ export async function wakeBots(q: Query, now = new Date()): Promise<BotHit[]> {
     const slack = await q<{ id: string }>(`select u.id::text from friends f join users u on u.id = f.friend_id where f.user_id = $1 and u.bot_at is null and (exists (select 1 from pokes p where p.from_id = u.id and p.to_id = $1 and p.day = $3::date)
       or ($4::boolean and extract(hour from $2::timestamptz at time zone u.time_zone) between 17 and 21
         and exists (select 1 from goals g where g.user_id = u.id and (exists (select 1 from sessions s where s.goal_id = g.id and s.day > $3::date - 4) or exists (select 1 from checkins c where c.goal_id = g.id and c.day > $3::date - 4))))) order by u.id limit 30`, [id, now.toISOString(), today, Boolean(b.hits)]);
-    for (const s of slack) { const kind = HITS[(n + Number(s.id)) % HITS.length]; if (!(await hit(q, id, ZONE, s.id, kind, now))) landed.push({ to: s.id, name: b.name, kind }); }
+    for (const s of slack) { const kind = HITS[(n + Number(s.id)) % HITS.length]; if (!(await hit(q, id, ZONE, s.id, kind, now))) landed.push({ to: s.id, name: b.name, kind, why: await lastWhy(q, id, s.id) }); }
   }
   return landed;
 }

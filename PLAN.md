@@ -38,10 +38,18 @@ You asked for these while trying the site:
 - **The AI planner reacts to a missed day by itself.** The missed time is shared over the days left, up to the most you said you can do in a day. If it no longer fits, you choose: finish later, more time a day, or fewer topics. This replaces the weekly rework by AI described below.
 - **Google Classroom:** connect it to see work you haven't handed in, with due dates, on Today. It can only read, and nobody else sees it. Free slots, marks and GPA are off the list.
 - **Timers for anything:** goals that are only ticked off (gym, guitar) have a Start timer button on Today too, with the same rounds, breaks and notch. That time is shown but never counts as study, and ticking the goal off stays by hand.
-- **Timetable:** upload a photo or screenshot and the AI fills in the times, classrooms, teachers and breaks (`website/lib/timetable.ts`). You check it next to your photo before it is saved, and can change, add or remove anything. Today shows the day's classes. Only you see it, the photo is not kept, and it needs the NVIDIA key. Ten photos a month each.
+- **Timetable:** its own page in the menu, with a chat to change it by saying what's different. Upload a photo or screenshot and the AI fills in the times, classrooms, teachers and breaks (`website/lib/timetable.ts`). You check it next to your photo before it is saved, and can change, add or remove anything. Today shows the day's classes. Only you see it, the photo is not kept, and it needs the NVIDIA key. Ten photos a month each.
 - **To do:** its own page, day by day: today, tomorrow, then by date. Each day has its plan topics, what's due and your own things, and a line to add more. Long-term goals and short-term things without a date are on the side. Everything on it can be ticked, unticked and deleted (`website/app/todo/page.tsx`).
-- **Calendar:** exams (date, time, how hard you find it), things to do, Classroom homework, long-term goals and the plan's study days, each exam and to-do in a colour you pick (`website/lib/calendar.ts`). A to-do can come back every week on the days you choose, and be removed from one day, from that day on, or for good. Only you ever see it.
+- **Calendar:** exams (date, time, how hard you find it), things to do, Classroom homework, and long-term goals, each exam and to-do in a colour you pick (`website/lib/calendar.ts`). A to-do can come back every week on the days you choose, and be removed from one day, from that day on, or for good. Only you ever see it.
 - **Exam plans:** say when your exams are and how you find each subject. Harder ones get more days, the last day before an exam is for that subject, and the plan moves along when a date changes.
+- **Plans stay off the calendar** unless you want them there: the planner asks once in the plan's chat, and you can say yes, no, or which parts and how to write them.
+- **One tick for a plan's whole day:** the box beside its name does everything it has that day, and its goal counts as done for the day.
+- **Focus sessions** (the Focus page, `/study`) can be for anything. The name is optional: type it, pick a suggestion from today's plan, goals and to-dos, or leave it empty for "New session 1". Any session can be renamed or moved to another goal. With no goal it counts towards nothing, and friends only see that you're focusing.
+- **The planner plans anything:** studying, the gym, editing a video, a project.
+- **Desk Cat keeps up:** while the site is open it looks every 3 seconds, otherwise every 15 (`here` in `website/lib/quiet.ts`). Start new starts at once when there's one goal.
+- **The opening** plays once per tab and on every reload.
+- **Username:** three free suggestions, nobody can have the same one, and changing it needs a PIN by email.
+- **Light or dark:** follows your device, or your choice on the You page.
 - **Study bots:** Riya, Ishaan and Myra (`website/lib/bots.ts`), marked as bots. They study most days, accept requests after a minute, join groups, hit back, and Ishaan hits people who slack off in the evening. Nothing runs while nobody's on the site: the next visit fills in what they've done.
 
 ## What it's for
@@ -202,8 +210,7 @@ Inspired by [quynh.moe](https://quynh.moe/): calm, lots of empty space, one big 
 - You pick the hit: a bonk on the head, a scratch, or a flying slipper.
 - The next time they open the site, the hit plays across their screen: it flies in, lands with a cartoon "BONK!", and the screen shakes. Then it says "Friend A bonked you. Go study."
 - They can hit back, but only once they've finished their day. **(my call)**
-- If several friends hit them, the hits play one after another, and a tap skips them.
-- The limit is one hit per friend per day, so it stays funny and not annoying. **(my call)**
+- Everyone gets hit once a day at most, by whoever gets there first. It says what for: breaking a streak, missing a day, or unfinished goals. Friends of both see who hit whom and why, never which goal.
 - It's cartoon only, with no blood or injuries. People whose phones are set to reduce motion get a still picture without the shake.
 
 ### Sign-in and privacy
@@ -262,7 +269,7 @@ These are all my calls.
 | `goals` | owner, title, days of the week, target minutes (study only), start day, end day |
 | `checkins` | goal, day |
 | `sessions` | owner, goal, day, subject, round, planned minutes, started at, paused at, paused seconds, ended at, added-by-hand minutes |
-| `pokes` | from, to, day, which hit, seen at; one per from/to/day |
+| `pokes` | from, to, day, which hit, what for, seen at; one per person per day |
 | `plans` | owner, goal text, end day, most minutes per day, days of the week, starting level, sources, status, last updated |
 | `plan_days` | plan, goal, day, topic, minutes |
 

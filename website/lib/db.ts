@@ -64,6 +64,7 @@ create index if not exists sessions_by_goal on sessions (goal_id, day);
 -- The timer. It stores times, never a ticking count, so it stays right if the page closes or the phone sleeps.
 alter table sessions add column if not exists user_id bigint references users on delete cascade;
 alter table sessions add column if not exists subject text;
+alter table sessions alter column goal_id drop not null; -- a focus session can be for anything. Without a goal it counts towards nothing, and only they see what it is
 alter table sessions add column if not exists round int;
 alter table sessions add column if not exists planned_minutes int;
 alter table sessions add column if not exists started_at timestamptz;
@@ -130,6 +131,8 @@ update pokes set kind = 'scratch' where kind = 'slap';
 alter table pokes add constraint pokes_kind_check check (kind in ('bonk', 'scratch', 'slipper'));
 create index if not exists pokes_waiting on pokes (to_id) where seen_at is null;
 alter table pokes add column if not exists told_at timestamptz; -- shown in the desktop notch; seen_at is for the site
+alter table pokes add column if not exists why text; -- what it was for. Only older ones have none
+create unique index if not exists pokes_one_a_day on pokes (to_id, day) where why is not null; -- whoever gets there first, even when two press at once
 create table if not exists badges (
   user_id bigint not null references users on delete cascade,
   badge text not null,
@@ -240,9 +243,10 @@ create table if not exists pushes (  -- a phone or browser that shows notificati
 create table if not exists timetables (  -- only ever shown to the person it belongs to
   user_id bigint primary key references users on delete cascade,
   classes jsonb not null default '[]',
-  month text,                     -- how many photos the AI has read for them, and in which month
+  month text,                     -- how many photos the AI has read for them and messages it answered, and in which month
   reads int not null default 0
 );
+alter table timetables add column if not exists talks int not null default 0;
 -- Exams and one-off things to do. Only the person themself ever sees them.
 create table if not exists exams (
   id bigint generated always as identity primary key,
@@ -273,6 +277,7 @@ alter table plans add column if not exists lectures jsonb not null default '[]';
 alter table todos add column if not exists days int not null default 0; -- the weekdays it comes back on, Monday first, from "day" on. 0 is once
 alter table todos add column if not exists until date; -- the last day it can come back on
 alter table plan_days add column if not exists done_on date; -- the day they ticked it off. Study time can also finish it: see now in plan.ts
+alter table plans add column if not exists calendar jsonb; -- what they asked to have on their calendar: "all", or a list of topics. Empty until they've been asked
 create table if not exists todo_ticks ( -- the days a repeating one was done, or was taken off
   todo_id bigint not null references todos on delete cascade,
   day date not null,
@@ -327,7 +332,7 @@ async function setUp(pool: import("pg").Pool) {
 async function hostedDb(url: string): Promise<Query> {
   const { Pool } = (await import("pg")).default;
   // A connection can die without a word while Vercel has this copy paused. Give up after 10 seconds and drop it, so a refresh works.
-  const pool = new Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000, query_timeout: 10_000 });
+  const pool = new Pool({ connectionString: url.replace(/sslmode=(require|prefer|verify-ca)\b/, "sslmode=verify-full"), /* what pg does anyway, without a warning in the log every time */ max: 5, connectionTimeoutMillis: 10_000, query_timeout: 10_000 });
   pool.on("error", (e) => console.error("Lost an idle database connection:", e.message)); // the database sleeps when quiet; without this the site would crash
   attachDatabasePool(pool); // closes idle connections before Vercel pauses this copy of the site
   await setUp(pool);

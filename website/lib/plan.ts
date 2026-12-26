@@ -10,12 +10,16 @@ import { MAIL } from "./site.ts";
 
 export type Source = { title: string; url: string };
 export type Topic = { topic: string; task: string; sources: Source[]; exam?: string | null; done?: boolean };
+// Only what they ask for goes on the calendar. By a topic's name, since its number and day can move. "as": how they want it written.
+export type OnCalendar = "all" | { topic: string; as: string }[];
+export const onCalendar = (p: Pick<Plan, "calendar">, topic: string) => p.calendar === "all" || Boolean(p.calendar?.some((c) => c.topic === topic));
 export type Plan = {
   id: string; goal: string; level: string; span: number; days: number; minutes: number; base: number; daily: number;
   state: "working" | "draft" | "failed" | "active"; problem: string | null; note: string | null; sources: Source[];
   goal_id: string | null; starts_on: string | null; ends_on: string | null; eased: boolean; trimming: boolean; trims: number;
   exams: boolean; due: { n: number; by: string }[]; // written around exams: how many topics have to be done by the day before each
   lectures: Lecture[];
+  calendar: OnCalendar | null; // null: not asked yet
   count: number; before: number; now: number; // topics; minutes studied for it up to yesterday, and up to now
 };
 export type PlanInput = { goal: string; level: string; span: number; days: number; minutes: number; exams?: boolean; lectures?: Lecture[] };
@@ -93,13 +97,20 @@ export function place(p: Pace & Pick<Plan, "now">, today: string): Placed[] {
     const from = i * p.base, to = from + p.base, shared = Math.min(to, p.before + target) - Math.max(from, p.before);
     const day = target ? days[Math.max(0, Math.floor((from - p.before + SLACK) / target))] ?? null : null;
     if (on && shared >= Math.min(p.base, 10)) return { i, state: "today", day: today };
-    if (to <= p.now + SLACK) return { i, state: "done", day: null };
+    if (to <= p.now + SLACK) return { i, state: "done", day: to > p.before + SLACK ? day : null }; // done early today: it stays on its day until tomorrow, so it can be unticked
     return { i, state: day ? "later" : "nofit", day: day === today && on ? days[1] ?? null : day };
   });
 }
-export async function tickTopic(q: Query, me: string, today: string, plan: string, n: number, done: boolean) {
-  await q("update plan_days d set done_on = case when $4 then $5::date end from plans p where p.id = d.plan_id and p.user_id = $1 and p.state = 'active' and p.id = $2 and d.n = $3 and (d.done_on is not null) <> $4", [me, plan, n, done, today]);
+// One topic, or a whole day's at once. With all of today's done the plan's goal is done for today too, whatever the timer says.
+export async function tickTopic(q: Query, me: string, today: string, plan: string, n: number | number[], done: boolean) {
+  await q("update plan_days d set done_on = case when $4 then $5::date end from plans p where p.id = d.plan_id and p.user_id = $1 and p.state = 'active' and p.id = $2 and d.n = any($3::int[]) and (d.done_on is not null) <> $4", [me, plan, [n].flat(), done, today]);
+  const p = await activePlan(q, me, today, plan);
+  if (!p) return;
+  const topics = await topicsOf(q, plan), on = place(p, today).filter((x) => x.state === "today"), goal = "from goals g where coalesce(g.line, g.id) = $1 and g.starts_on <= $2::date and (g.ends_on is null or g.ends_on >= $2::date)";
+  await q(on.length && on.every(({ i }) => topics[i].done || timed(p, i)) ? `insert into checkins (goal_id, day) select g.id, $2::date ${goal} on conflict do nothing` : `delete from checkins where day = $2::date and goal_id in (select g.id ${goal})`, [p.goal_id, today]);
 }
+// Finished by the time studied alone, without a tick.
+export const timed = (p: Pick<Plan, "now" | "base">, i: number) => (i + 1) * p.base <= p.now + 2;
 // The ones after it move up a place. The last one stays: without topics there's no plan.
 export async function dropTopic(q: Query, me: string, today: string, plan: string, n: number) {
   const p = await activePlan(q, me, today, plan);
@@ -111,7 +122,7 @@ export async function dropTopic(q: Query, me: string, today: string, plan: strin
 }
 export const nowOn = (p: Pick<Plan, "now" | "base" | "count">) => Math.min(p.count - 1, Math.floor((p.now + SLACK) / p.base));
 
-const SELECT = `select p.id::text, p.goal, p.level, coalesce(p.span, p.weeks * 7) as span, p.days, p.minutes, p.base_minutes as base, coalesce(p.daily_minutes, p.base_minutes) as daily, p.note, p.sources, p.lectures, p.goal_id::text, p.starts_on::text, p.ends_on::text, p.trims, p.exams,
+const SELECT = `select p.id::text, p.goal, p.level, coalesce(p.span, p.weeks * 7) as span, p.days, p.minutes, p.base_minutes as base, coalesce(p.daily_minutes, p.base_minutes) as daily, p.note, p.sources, p.lectures, p.calendar, p.goal_id::text, p.starts_on::text, p.ends_on::text, p.trims, p.exams,
     (select coalesce(json_agg(json_build_object('n', x.n, 'by', x.by) order by x.by), '[]') from (select max(d.n) as n, (e.day - 1)::text as by from plan_days d join exams e on e.id = d.exam_id where d.plan_id = p.id group by e.day) x) as due,
     case when p.state = 'working' and p.created_at < now() - interval '6 minutes' then 'failed' else p.state end as state,
     case when p.state = 'working' and p.created_at < now() - interval '6 minutes' then 'It took too long. Try again.' else p.problem end as problem,
