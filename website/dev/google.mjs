@@ -25,8 +25,8 @@ createServer((req, res) => {
         const classes = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].flatMap((day, d) => [...slots.slice(0, d === 5 ? 2 : 4).map(([from, to], i) => { const [name, kind, teacher, room] = what[(d + i) % 5]; return { day, from, to, name, kind, teacher, room }; }), ...(d < 5 ? [{ day, from: "13:00", to: "14:00", name: "Lunch", kind: "break" }] : [])]);
         return setTimeout(() => json({ choices: [{ message: { content: "```json\n" + JSON.stringify({ classes }) + "\n```" } }] }), 2500);
       }
-      const n = Number(/exactly (\d+) days/.exec(JSON.parse(body).messages[1].content)[1]), about = ["Limits and continuity", "Derivatives from scratch", "Chain rule and practice", "Curve sketching", "Integrals", "Integration by parts", "Revision and a past paper"];
-      const days = Array.from({ length: n }, (_, i) => ({ topic: about[i % 7], task: "Read the chapter, then solve ten problems without looking at the answers.", sources: [(i % 3) + 1] }));
+      const ask = JSON.parse(body).messages[1].content, n = Number(/exactly (\d+) days/.exec(ask)[1]), exams = [...ask.matchAll(/Subject (\d+): .*?exactly (\d+) days/g)], about = ["Limits and continuity", "Derivatives from scratch", "Chain rule and practice", "Curve sketching", "Integrals", "Integration by parts", "Revision and a past paper"];
+      const some = (n, subject) => Array.from({ length: n }, (_, i) => ({ subject, topic: about[i % 7], task: "Read the chapter, then solve ten problems without looking at the answers.", sources: [(i % 3) + 1] })), days = exams.length ? exams.flatMap(([, k, n]) => some(Number(n), Number(k))) : some(n);
       return setTimeout(() => json({ choices: [{ message: { content: JSON.stringify({ note: "This fits if you keep to the daily time. Check your exam date with your college.", days }) } }] }), 2500);
     }
     const nonce = notes.get(form.get("code"));

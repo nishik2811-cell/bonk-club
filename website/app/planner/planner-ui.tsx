@@ -43,17 +43,29 @@ export function Accept() {
     </form>
   );
 }
-export function Choose({ most, minutes, ends_on, topics, over }: { most: number; minutes: number | null; ends_on: string | null; topics: number; over: number }) {
+export function Choose({ most, minutes, ends_on, topics, over, exams }: { exams: boolean; most: number; minutes: number | null; ends_on: string | null; topics: number; over: number }) {
   const [busy, go] = useTransition(), pick = (how: "time" | "date" | "topics") => () => go(() => giveRoom(how));
   return (
     <section className="choose">
       <p><b>What&apos;s left doesn&apos;t fit any more.</b> You&apos;ve missed more than your {minutesText(most)} a day can catch up on. What should give?</p>
       {ends_on && <button type="button" disabled={busy} onClick={pick("date")}>Finish later, on {shortDay(ends_on)}</button>}
       {minutes && <button type="button" disabled={busy} className="small" onClick={pick("time")}>Up to {minutesText(minutes)} a day</button>}
-      {topics > 0 && <button type="button" disabled={busy} className="small" onClick={pick("topics")}>Fewer topics: {topics} instead of {over}</button>}
+      {topics > 0 && <button type="button" disabled={busy} className="small" onClick={pick("topics")}>{exams ? "Fit the topics to the days left" : `Fewer topics: ${topics} instead of ${over}`}</button>}
       <small>Today&apos;s time stays as it is.</small>
     </section>
   );
+}
+export function TakeIn({ exams }: { exams: string }) {
+  const [busy, go] = useTransition();
+  return <section className="choose"><p><b>{exams} {exams.includes(" and ") ? "aren't" : "isn't"} in this plan yet.</b> The days left can be shared out again to make room. What you&apos;ve done stays.</p><button type="button" disabled={busy} onClick={() => go(() => giveRoom("topics"))}>Work it in</button></section>;
+}
+// Two ways in: around exam dates, or for anything else.
+export function Ways({ exams, other, first }: { exams: React.ReactNode; other: React.ReactNode; first: "exams" | "other" }) {
+  const [way, set] = useState(first);
+  return <>
+    <fieldset className="ways"><legend>What&apos;s it for?</legend><div className="choices">{([["exams", "My exams"], ["other", "Something else"]] as const).map(([v, name]) => <label key={v}><input type="radio" name="way" checked={way === v} onChange={() => set(v)} /><span>{name}</span></label>)}</div></fieldset>
+    <div hidden={way !== "exams"}>{exams}</div><div hidden={way !== "other"}>{other}</div>
+  </>;
 }
 export function Stop() {
   const [asking, ask] = useState(false);

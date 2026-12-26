@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 import { Hero } from "../hero";
 import { Stories } from "../stories";
 import { GroupInvites, GroupList, MakeGroup } from "../g/group-ui";
+import { startCrew } from "../group-actions";
 import { FriendRows, InviteLink, PeopleRows, Search } from "./friends-ui";
+import { hasCrew, spareBots } from "@/lib/bots";
 import { query } from "@/lib/db";
 import { friendsNow, requests } from "@/lib/friends";
 import { myGroups } from "@/lib/groups";
@@ -13,7 +15,7 @@ import { siteUrl } from "@/lib/site";
 export default async function Friends() {
   const person = await me();
   if (!person) redirect("/sign-in");
-  const [friends, asks, stories, groups] = await Promise.all([friendsNow(query, person.id, person.time_zone), requests(query, person.id), rings(query, person.id), myGroups(query, person.id)]);
+  const [friends, asks, stories, groups, bots, crew] = await Promise.all([friendsNow(query, person.id, person.time_zone), requests(query, person.id), rings(query, person.id), myGroups(query, person.id), spareBots(query, person.id), hasCrew(query, person.id)]);
   const invites = groups.filter((g) => !g.joined), mine = groups.filter((g) => g.joined);
   const studying = friends.filter((f) => f.doing === "studying").length;
   return (
@@ -30,6 +32,9 @@ export default async function Friends() {
           {friends.length > 0 && <MakeGroup friends={friends.map(({ id, name, username }) => ({ id, name, username })).sort((a, b) => a.name.localeCompare(b.name))} />}</>}
         {friends.length > 0 && <><h2 className="tag soft">Friends</h2><FriendRows friends={friends} rings={Object.fromEntries(stories.map((r) => [r.id, r.fresh ? "fresh" : "seen"]))} />
           {friends.some((f) => !f.cant) && <p className="quiet">You can hit each friend once a day, while they have something unfinished and aren't studying.</p>}</>}
+        {(bots.length > 0 || !crew) && <><h2 className="tag soft">Study bots</h2><PeopleRows people={bots.map((b) => ({ ...b, link: "none" as const }))} />
+          <p className="quiet">They aren't real people. They study most days, so there's usually someone around, and one of them hits you if you slack off. Unfriend them whenever you like.</p>
+          {!crew && <form action={startCrew} className="crew"><button className="small">Start a group with all three</button></form>}</>}
         <div className="find"><Search /></div>
         {asks.yours.length > 0 && <><h2 className="tag soft">Waiting for their answer</h2><PeopleRows people={asks.yours.map((p) => ({ ...p, link: "asked" as const }))} /></>}
         <InviteLink link={`${siteUrl()}/join`} />

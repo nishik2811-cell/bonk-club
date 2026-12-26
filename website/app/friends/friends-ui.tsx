@@ -5,6 +5,7 @@ import { Weapon } from "../drawings";
 import { answer, find, hit } from "../friend-actions";
 import { More } from "../more";
 import { Face } from "../stories";
+import { isBot } from "@/lib/named";
 import { doingNow, howToday, type CantHit, type Friend, type Hit, type Link as Tie, type Someone } from "@/lib/friends";
 
 export function HitButtons({ id, name, cant }: { id: string; name: string; cant: CantHit | null }) {
@@ -21,7 +22,7 @@ export function FriendRows({ friends, rings = {}, ties = {} }: { friends: Friend
   return (
     <ul className="friends"><More>{friends.map((f) => (
       <li key={f.id}>
-        <Link href={`/u/${f.username}`}><Face name={f.name} picture={f.picture} ring={rings[f.id]} /><span><b>{f.name}</b><small className={f.doing === "studying" || f.doing === "active" ? "live" : undefined}>{f.doing ? doingNow(f) : howToday(f.today)}{f.streak > 0 && ` · ${f.streak}-day streak`}</small></span></Link>
+        <Link href={`/u/${f.username}`}><Face name={f.name} picture={f.picture} ring={rings[f.id]} /><span><b>{f.name}</b><small className={f.doing === "studying" || f.doing === "active" ? "live" : undefined}>{f.doing ? doingNow(f) : howToday(f.today)}{f.streak > 0 && ` · ${f.streak}-day streak`}{isBot(f.username) && " · Bot"}</small></span></Link>
         {(ties[f.id] ?? "friend") === "friend" ? <HitButtons id={f.id} name={f.name} cant={f.cant} /> : <TieButton id={f.id} name={f.name} link={ties[f.id]} />}
       </li>
     ))}</More></ul>
@@ -38,7 +39,7 @@ export function TieButton({ id, name, link }: { id: string; name: string; link: 
   return <button type="button" className="small" disabled={busy} onClick={() => press("ask", "asked")} aria-label={`Add ${name}`}>Add friend</button>;
 }
 export const PeopleRows = ({ people }: { people: (Someone & { link: Tie })[] }) => (
-  <ul className="friends">{people.map((p) => <li key={p.id}><Link href={`/u/${p.username}`}><Face name={p.name} picture={p.picture} /><span><b>{p.name}</b><small>@{p.username}</small></span></Link><TieButton id={p.id} name={p.name} link={p.link} /></li>)}</ul>
+  <ul className="friends">{people.map((p) => <li key={p.id}><Link href={`/u/${p.username}`}><Face name={p.name} picture={p.picture} /><span><b>{p.name}</b><small>@{p.username}{isBot(p.username) && " · Bot"}</small></span></Link><TieButton id={p.id} name={p.name} link={p.link} /></li>)}</ul>
 );
 export function Search() {
   const [typed, type] = useState(""), [found, set] = useState<{ for: string; people: (Someone & { link: Tie })[] }>();

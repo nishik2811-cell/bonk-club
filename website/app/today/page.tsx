@@ -7,6 +7,8 @@ import { Hero } from "../hero";
 import { Classroom } from "../classroom";
 import { PlanToday } from "../planner/parts";
 import { ClassesToday } from "../timetable/today";
+import { ExamList, Todos } from "../calendar/calendar-ui";
+import { examsOf, inDays, todosOf } from "@/lib/calendar";
 import { minutes, timetableOf } from "@/lib/timetable";
 import { addDays, dayFor, weekday } from "@/lib/days";
 import { query } from "@/lib/db";
@@ -26,6 +28,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const today = dayFor(person.time_zone), before = addDays(today, -1);
   await award(query, person.id, await facts(query, person.id, person.time_zone));
   const [items, earlier, goals, [mine], friends, badges, plan, classes, { timer }] = await Promise.all([dayItems(query, person.id, today), dayItems(query, person.id, before), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), badgesOf(query, person.id), activePlan(query, person.id, today), timetableOf(query, person.id), timerNow(query, person.id)]);
+  const [todos, exams] = await Promise.all([todosOf(query, person.id, today), examsOf(query, person.id, today)]);
   const topics = plan ? await topicsOf(query, plan.id) : [];
   const now = minutes(new Intl.DateTimeFormat("en-GB", { timeZone: person.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()));
   const fresh = badges.filter((b) => b.fresh).at(-1)?.badge;
@@ -40,6 +43,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         {items.length > 0 && <DayList items={items} day={today} timer={timer?.state === "studying" || timer?.state === "paused" ? timer.goal_id : ""} />}
         {plan && <PlanToday plan={plan} topics={topics} today={today} link />}
         {!items.length && (goals.length ? <p>Enjoy the day off. Days with nothing set don't break your streak.</p> : <p>Start with one thing you want to keep up. <Link href="/goals">Add your first goal</Link></p>)}
+        <h2 className="tag soft">To do</h2>
+        <Todos todos={todos} today={today} />
+        {exams.length > 0 && <><h2 className="tag soft"><Link href="/calendar">Exams coming up</Link></h2><ExamList exams={exams.slice(0, 4).map((e) => ({ ...e, when: inDays(e.day, today) }))} /></>}
         <ClassesToday classes={classes} day={weekday(today)} now={now < 240 ? now + 1440 : now} />
         <Classroom person={person} said={(await searchParams).classroom} />
         {earlier.length > 0 && (

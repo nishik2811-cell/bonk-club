@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import * as bots from "@/lib/bots";
 import { query } from "@/lib/db";
 import * as groups from "@/lib/groups";
 import { me } from "@/lib/session";
@@ -20,6 +21,11 @@ export async function makeGroup(_: GroupState, f: FormData): Promise<GroupState>
   if (!id) return { error: `That's the limit of ${groups.MOST_GROUPS} groups.` };
   fresh();
   redirect(`/g/${id}`);
+}
+export async function startCrew() {
+  const id = await bots.startCrew(query, (await who()).id);
+  fresh();
+  redirect(id ? `/g/${id}` : "/friends");
 }
 export async function askIn(_: GroupState, f: FormData): Promise<GroupState> {
   const p = await who(), friends = friendsIn(f);

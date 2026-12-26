@@ -425,7 +425,7 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
   .corner { display: none; }
   .pick li { gap: 56px; font-size: 15px; }
   .page { margin: 0; padding: 20px 0 12px; }
-  nav { justify-content: space-between; gap: 8px; flex: 1; }
+  nav { flex-wrap: wrap; gap: 0 14px; flex: 1; }
   nav a { font-size: 11px; }
   .numbers { grid-template-columns: 1fr 1fr; }
   .story { width: 100vw; height: 100dvh; border-radius: 0; }
@@ -510,3 +510,21 @@ legend { padding: 0; margin-bottom: 8px; font: 500 12px/1.4 var(--mono), monospa
 .from-photo { display: grid; gap: 14px; justify-items: start; max-width: 380px; margin: 24px 0; } .from-photo .button { display: inline-grid; place-items: center; } .from-photo .button:focus-within { outline: 2px solid var(--hot); outline-offset: 2px; }
 .check-it { display: grid; gap: 14px; } .check-it .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; } .check-it img { display: block; max-width: 100%; max-height: 300px; border: 1px solid var(--line); border-radius: 6px; }
 .classes { list-style: none; padding: 0; } .classes li { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; } .classes li > span { flex: none; font: 500 13px var(--mono), monospace; color: var(--soft); } .classes div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .classes small { display: block; } .classes .past { opacity: .55; } .classes em { font: 500 12px var(--mono), monospace; text-transform: uppercase; color: var(--alert); }
+
+/* The calendar, exams and things to do. */
+.month-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .month-top h2 { margin: 0; } .month-top nav { flex: none; }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 14px; } .month > span { padding: 0 6px 6px; }
+.month a { display: grid; align-content: start; gap: 3px; min-height: 84px; padding: 6px; border-top: 1px solid var(--line); text-decoration: none; font-size: 12px; } .month a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.month a[aria-current] { background: color-mix(in srgb, var(--ink) 9%, transparent); box-shadow: inset 0 2px var(--ink); } .month .other { color: var(--soft); } .month .other > * { opacity: .6; }
+.month b { justify-self: start; min-width: 22px; font: 500 13px/22px var(--mono), monospace; } .month b.today { padding: 0 4px; border-radius: 11px; background: var(--ink); color: var(--panel); text-align: center; }
+.month i { overflow: hidden; padding: 1px 5px; border-radius: 4px; font-style: normal; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; background: color-mix(in srgb, var(--ink) 10%, transparent); } .month small { font-size: 11px; }
+.c-orange { --c: #ff5610; } .c-pink { --c: #f79ac3; } .c-yellow { --c: #f3c443; } .c-green { --c: #8fca8a; } .c-blue { --c: #8abcf2; } .c-purple { --c: #baa5f0; } .c-grey { --c: #c9c0bb; }
+.month i[class*="c-"]:not(.plan) { background: var(--c); color: #1a0902; } .month i.exam { font-weight: 650; } .month i.homework { background: color-mix(in srgb, var(--them) 26%, transparent); } .month i.plan { border-radius: 0; background: none; color: var(--soft); box-shadow: inset 3px 0 var(--c, var(--line)); padding-left: 8px; } .month i.ticked { text-decoration: line-through; }
+.tint { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c); } strong > .tint { margin-right: 9px; }
+.colors label > span { width: 34px; min-height: 34px; padding: 0; border-radius: 50%; background: var(--c); border-color: transparent; } .colors input:checked + span { background: var(--c); border-color: transparent; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+.exam { display: grid; gap: 18px; padding: 18px 0 22px; border-top: 1px solid var(--line); } .exam-top { display: flex; justify-content: space-between; align-items: center; } .exam-top b { font-size: 18px; }
+.ways { margin: 24px 0; } .ways ~ div > form { margin-top: 24px; }
+.todo-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; } .todo-add label:first-child { flex: 1 1 200px; } .todo-add input { padding: 8px 10px; } .todo-add input[type=date] { width: 150px; } .todo-add .problem { width: 100%; }
+.todo-more { flex: none; display: flex; align-items: center; gap: 12px; } .todo-more input { width: auto; padding: 4px 0; border-color: transparent; font-size: 14px; color: var(--soft); } .todo-more .warn input { color: var(--alert); } .todo-more input:hover { border-color: var(--line); }
+.todo-more button { min-width: 32px; } .day li > small.warn { display: block; margin: -8px 0 12px 40px; }
+@media (max-width: 760px) { .month a { min-height: 54px; padding: 4px; gap: 2px; } .month i { height: 6px; padding: 0; font-size: 0; } .month i.plan { background: color-mix(in srgb, var(--c, var(--line)) 45%, transparent); box-shadow: none; } .month small { display: none; } .month > span { padding-inline: 2px; } }

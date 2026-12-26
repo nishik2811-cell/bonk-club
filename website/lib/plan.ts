@@ -7,14 +7,15 @@ import { MOST_GOALS, MOST_MINUTES } from "./goals.ts";
 import type { Sees } from "./sees.ts";
 
 export type Source = { title: string; url: string };
-export type Topic = { topic: string; task: string; sources: Source[] };
+export type Topic = { topic: string; task: string; sources: Source[]; exam?: string | null };
 export type Plan = {
   id: string; goal: string; level: string; weeks: number; days: number; minutes: number; base: number;
   state: "working" | "draft" | "failed" | "active"; problem: string | null; note: string | null; sources: Source[];
   goal_id: string | null; starts_on: string | null; ends_on: string | null; eased: boolean; trimming: boolean; trims: number;
+  exams: boolean; due: { n: number; by: string }[]; // written around exams: how many topics have to be done by the day before each
   count: number; before: number; now: number; // topics; minutes studied for it up to yesterday, and up to now
 };
-export type PlanInput = { goal: string; level: string; weeks: number; days: number; minutes: number };
+export type PlanInput = { goal: string; level: string; weeks: number; days: number; minutes: number; exams?: boolean };
 export const MOST_WEEKS = 12, MOST_TRIMS = 5, NEW_A_MONTH = 3, TRIES_A_MONTH = 10;
 const SLACK = 5; // minutes that don't matter
 
@@ -37,12 +38,14 @@ function studyDays(mask: number, from: string, to: string) {
   return all;
 }
 
-type Pace = Pick<Plan, "count" | "base" | "before" | "days" | "minutes" | "ends_on">;
+type Pace = Pick<Plan, "count" | "base" | "before" | "days" | "minutes" | "ends_on"> & { due?: Plan["due"] };
 // Only looks at the days before today, so nothing done today can make today shorter, and filling in yesterday late still counts.
 export function pace(p: Pace, today: string) {
   const left = Math.max(0, p.count * p.base - p.before), days = p.ends_on ? studyDays(p.days, today, p.ends_on) : [];
-  const done = left <= SLACK, need = done ? 0 : days.length ? Math.max(5, Math.ceil((left - SLACK) / days.length / 5) * 5) : Infinity;
-  return { left, days, need, done, target: Math.min(need, p.minutes), fits: left <= days.length * p.minutes + SLACK, behind: left - days.length * p.base };
+  // Each exam is its own finish line, and the one that asks for the most a day decides.
+  const lines = [{ left, room: days.length }, ...(p.due ?? []).filter((x) => x.by >= today).map((x) => ({ left: Math.max(0, x.n * p.base - p.before), room: days.filter((d) => d <= x.by).length }))].filter((x) => x.left > SLACK);
+  const done = left <= SLACK, need = Math.max(0, ...lines.map((x) => (x.room ? Math.max(5, Math.ceil((x.left - SLACK) / x.room / 5) * 5) : Infinity)));
+  return { left, days, need, done, target: Math.min(need, p.minutes), fits: lines.every((x) => x.left <= x.room * p.minutes + SLACK), behind: Math.max(left - days.length * p.base, ...lines.map((x) => x.left - x.room * p.base)) };
 }
 export function paceText(p: Pace, today: string) {
   const { target, behind, fits, done, days } = pace(p, today);
@@ -54,9 +57,9 @@ export function paceText(p: Pace, today: string) {
 export function ways(p: Pace, today: string) {
   const { left, days, need } = pace(p, today);
   let ends = p.ends_on! < today ? today : p.ends_on!;
-  for (let i = 0; i < 400 && !pace({ ...p, ends_on: ends }, today).fits; i++) ends = addDays(ends, 1);
+  if (!p.due?.length) for (let i = 0; i < 400 && !pace({ ...p, ends_on: ends }, today).fits; i++) ends = addDays(ends, 1);
   const room = days.length * p.minutes, kept = Math.ceil(p.before / p.base);
-  return { minutes: need <= MOST_MINUTES ? need : null, ends_on: left && pace({ ...p, ends_on: ends }, today).fits ? ends : null,
+  return { minutes: need <= MOST_MINUTES ? need : null, ends_on: left && !p.due?.length && pace({ ...p, ends_on: ends }, today).fits ? ends : null,
     kept, topics: Math.floor((p.before + room - kept * p.base) / p.base) };
 }
 // Which day each topic falls on, going at today's pace.
@@ -73,7 +76,8 @@ export function place(p: Pace & Pick<Plan, "now">, today: string): Placed[] {
 }
 export const nowOn = (p: Pick<Plan, "now" | "base" | "count">) => Math.min(p.count - 1, Math.floor((p.now + SLACK) / p.base));
 
-const SELECT = `select p.id::text, p.goal, p.level, p.weeks, p.days, p.minutes, p.base_minutes as base, p.note, p.sources, p.goal_id::text, p.starts_on::text, p.ends_on::text, p.trims,
+const SELECT = `select p.id::text, p.goal, p.level, p.weeks, p.days, p.minutes, p.base_minutes as base, p.note, p.sources, p.goal_id::text, p.starts_on::text, p.ends_on::text, p.trims, p.exams,
+    (select coalesce(json_agg(json_build_object('n', x.n, 'by', x.by) order by x.by), '[]') from (select max(d.n) as n, (e.day - 1)::text as by from plan_days d join exams e on e.id = d.exam_id where d.plan_id = p.id group by e.day) x) as due,
     case when p.state = 'working' and p.created_at < now() - interval '6 minutes' then 'failed' else p.state end as state,
     case when p.state = 'working' and p.created_at < now() - interval '6 minutes' then 'It took too long. Try again.' else p.problem end as problem,
     coalesce(p.eased_on = $2::date, false) as eased, coalesce(p.trimming_at > now() - interval '6 minutes', false) as trimming,
@@ -82,14 +86,51 @@ const SELECT = `select p.id::text, p.goal, p.level, p.weeks, p.days, p.minutes, 
     from goals g join studied s on s.goal_id = g.id where coalesce(g.line, g.id) = p.goal_id and s.day >= p.starts_on) t`;
 export const activePlan = async (q: Query, me: string, today: string): Promise<Plan | undefined> => (await q<Plan>(`${SELECT} where p.user_id = $1 and p.state = 'active'`, [me, today]))[0];
 export const newPlan = async (q: Query, me: string, today: string): Promise<Plan | undefined> => (await q<Plan>(`${SELECT} where p.user_id = $1 and p.state in ('working', 'draft', 'failed')`, [me, today]))[0];
-export const topicsOf = (q: Query, plan: string) => q<Topic>("select topic, task, sources from plan_days where plan_id = $1 order by n", [plan]);
+export const topicsOf = (q: Query, plan: string) => q<Topic>("select d.topic, d.task, d.sources, e.subject as exam from plan_days d left join exams e on e.id = d.exam_id where d.plan_id = $1 order by d.n", [plan]);
+
+// Which exam to study for on each day. It fills the days from the last one back: only an exam that's still to come can have a
+// day, and the one furthest behind its share gets it. So the day before an exam is that subject's, and hard ones get more.
+export type Slot = { id: string; day: string; share: number; most?: number };
+export function arrange(exams: Slot[], days: string[]): string[] {
+  const got = new Map(exams.map((e) => [e.id, 0])), out: string[] = [];
+  for (const d of [...days].reverse()) {
+    const [next] = exams.filter((e) => e.day > d && got.get(e.id)! < (e.most ?? Infinity)).sort((a, b) => got.get(a.id)! / a.share - got.get(b.id)! / b.share || b.share - a.share);
+    if (next) { got.set(next.id, got.get(next.id)! + 1); out.unshift(next.id); }
+  }
+  return out;
+}
+export const examDays = (mask: number, from: string, last: string) => studyDays(mask, from, addDays(last, -1));
+export const reached = (p: Pick<Plan, "now" | "base" | "count">) => Math.max(0, Math.min(p.count, Math.ceil((p.now - SLACK) / p.base))); // topics done or begun
+
+// After an exam moves, is removed or is over, what's left of the plan is put in a new order. The topics stay as they were written.
+export async function rearrange(q: Query, me: string, today: string) {
+  const p = await activePlan(q, me, today);
+  if (!p?.exams) return;
+  const kept = reached(p), all = await q<Topic & { exam_id: string | null; day: string | null }>("select d.topic, d.task, d.sources, d.exam_id::text, e.day::text from plan_days d left join exams e on e.id = d.exam_id where d.plan_id = $1 order by d.n", [p.id]);
+  const rest = all.slice(kept).filter((t) => t.day && t.day > today), exams = [...new Map(rest.map((t) => [t.exam_id!, { id: t.exam_id!, day: t.day! }])).values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+  const left = new Map(exams.map((e) => [e.id, rest.filter((t) => t.exam_id === e.id)])), last = exams.at(-1)?.day;
+  const order = last ? arrange(exams.map((e) => ({ ...e, share: left.get(e.id)!.length, most: left.get(e.id)!.length })), examDays(p.days, today, last)) : [];
+  // More topics than days: the extra ones go in once every earlier exam is over, so they only squeeze their own, and the pace makes room.
+  for (const e of exams) order.splice(1 + Math.max(-1, ...exams.filter((x) => x.day < e.day).map((x) => order.lastIndexOf(x.id))), 0, ...(Array(left.get(e.id)!.length - order.filter((id) => id === e.id).length).fill(e.id) as string[]));
+  const days = order.map((id, i) => { const { topic, task, sources } = left.get(id)!.shift()!; return { n: kept + i + 1, topic, task, sources, exam_id: id }; });
+  await saveDays(q, p.id, kept, days, last ? addDays(last, -1) : addDays(today, -1));
+  await settle(q, me, today);
+}
+type Day = Omit<Topic, "exam"> & { n: number; exam_id?: string | null };
+// Replaces everything after the first "kept" topics.
+export const saveDays = (q: Query, plan: string, kept: number, days: Day[], ends_on: string | null) => q(
+  `with p as (update plans set ends_on = coalesce($4::date, ends_on) where id = $1), gone as (delete from plan_days where plan_id = $1 and n > $3::int + json_array_length($2::text::json))
+   insert into plan_days (plan_id, n, topic, task, sources, exam_id) select $1::bigint, d.* from json_to_recordset($2::text::json) as d(n int, topic text, task text, sources jsonb, exam_id bigint)
+   on conflict (plan_id, n) do update set topic = excluded.topic, task = excluded.task, sources = excluded.sources, exam_id = excluded.exam_id`, [plan, JSON.stringify(days), kept, ends_on]);
 
 // Brings the plan's goal in line with where they are. It works from totals, so running it again changes nothing.
 export async function settle(q: Query, me: string, today: string) {
   const p = await activePlan(q, me, today);
   if (!p) return;
+  // An exam that's over takes the topics nobody got to with it. That puts the rest in order and comes back here.
+  if (p.exams && p.ends_on! >= today && p.due.some((x) => x.by < today && x.n > reached(p))) return rearrange(q, me, today);
   const { target, done } = pace(p, today);
-  if (done) {
+  if (done || (p.exams && p.ends_on! < today)) { // after the last exam there's nothing left to choose
     await q("with e as (update plans set state = 'ended', note = 'finished' where id = $1) update goals set ends_on = $3::date - 1 where coalesce(line, id) = $2 and ends_on >= $3::date", [p.id, p.goal_id, today]);
     return;
   }
@@ -116,6 +157,7 @@ export async function usePlan(q: Query, me: string, today: string, sees: Sees) {
          and (select count(*) from goals g where g.user_id = $1 and g.starts_on <= $2::date and (g.ends_on is null or g.ends_on >= $2::date)) < $4),
        g as (insert into goals (user_id, title, days, target_minutes, starts_on, ends_on, sees) select user_id, left(goal, 60), days, base_minutes, $2::date, $2::date + weeks * 7 - 1, $3 from p returning id, starts_on, ends_on)
      update plans set state = 'active', goal_id = g.id, starts_on = g.starts_on, ends_on = g.ends_on from g where plans.id = (select id from p) and plans.state = 'draft' returning plans.id`, [me, today, sees, MOST_GOALS]);
+  if (made.length) await rearrange(q, me, today); // exam dates may have changed since it was written
   return made.length > 0;
 }
 export const dropDraft = (q: Query, me: string) => q("update plans set state = 'ended' where user_id = $1 and state in ('draft', 'failed')", [me]);

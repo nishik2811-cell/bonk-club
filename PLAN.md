@@ -1,6 +1,6 @@
 # Bonk Club: plan
 
-Status: approved, and the website is built in `website/`. It only runs on this computer so far.
+Status: live at https://bonk-club.vercel.app. The website is in `website/`, the desktop notch in `notch/`.
 
 Still to do:
 
@@ -39,6 +39,9 @@ You asked for these while trying the site:
 - **Google Classroom:** connect it to see work you haven't handed in, with due dates, on Today. It can only read, and nobody else sees it. Free slots, marks and GPA are off the list.
 - **Timers for anything:** goals that are only ticked off (gym, guitar) have a Start timer button on Today too, with the same rounds, breaks and notch. That time is shown but never counts as study, and ticking the goal off stays by hand.
 - **Timetable:** upload a photo or screenshot and the AI fills in the times, classrooms, teachers and breaks (`website/lib/timetable.ts`). You check it next to your photo before it is saved, and can change, add or remove anything. Today shows the day's classes. Only you see it, the photo is not kept, and it needs the NVIDIA key. Ten photos a month each.
+- **Calendar:** exams (date, time, how hard you find it), things to do, Classroom homework, long-term goals and the plan's study days, each exam and to-do in a colour you pick (`website/lib/calendar.ts`). Only you ever see it.
+- **Exam plans:** say when your exams are and how you find each subject. Harder ones get more days, the last day before an exam is for that subject, and the plan moves along when a date changes.
+- **Study bots:** Riya, Ishaan and Myra (`website/lib/bots.ts`), marked as bots. They study most days, accept requests after a minute, join groups, hit back, and Ishaan hits people who slack off in the evening. Nothing runs while nobody's on the site: the next visit fills in what they've done.
 
 ## What it's for
 

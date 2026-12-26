@@ -1,16 +1,28 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { cache } from "react";
 import { endLogin, personFor, SESSION_DAYS, startLogin } from "./auth.ts";
+import { wakeBots } from "./bots.ts";
 import { dayFor } from "./days.ts";
 import { query } from "./db.ts";
-import { waiting } from "./friends.ts";
+import { DID, waiting } from "./friends.ts";
 import { settle } from "./plan.ts";
+import { tell } from "./push.ts";
+import { stir } from "./quiet.ts";
 import { siteUrl } from "./site.ts";
 
 export const cookieOptions = () => ({ httpOnly: true, sameSite: "lax" as const, secure: siteUrl().startsWith("https:"), path: "/" });
+let woke = 0;
+async function bots() {
+  if (Date.now() - woke < 60e3) return;
+  woke = Date.now();
+  const hits = await wakeBots(query);
+  if (hits.length) after(() => Promise.all(hits.map(async (h) => { await stir(h.to); await tell(query, h.to, { title: `${h.name} ${DID[h.kind]}`, body: "Go study!", url: "/", tag: `hit-bot-${h.name}` }); })));
+}
 export const me = cache(async () => {
   const p = await personFor(query, (await cookies()).get("sid")?.value);
+  if (p) await bots().catch((e) => console.error("bots:", e)); // nor may a bot
   if (p) await settle(query, p.id, dayFor(p.time_zone)).catch((e) => console.error("plan:", e)); // a plan must never keep anyone out
   return p;
 });

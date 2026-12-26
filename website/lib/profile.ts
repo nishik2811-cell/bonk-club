@@ -20,7 +20,7 @@ export async function facts(q: Query, id: string, zone: string, now = new Date()
        per as (select day, sum(secs) as secs, count(*) filter (where secs >= planned)::int as full_rounds from r group by day)
        select (coalesce(sum(secs), 0) / 60)::int as minutes, (coalesce(max(secs), 0) / 60)::int as longest, coalesce(max(full_rounds), 0)::int as rounds,
          exists (select 1 from r where secs >= planned and extract(hour from started_at at time zone $2) between 4 and 6) as early from per`, [id, zone, viewer]),
-    q(`select (select count(*) from friends where user_id = $1)::int as friends,
+    q(`select (select count(*) from friends x join users u on u.id = x.friend_id where x.user_id = $1 and u.bot_at is null)::int as friends,
        coalesce((select sum(s.seconds) / 60 from studied s join goals g on g.id = s.goal_id where g.user_id = $1 and s.day = $2::date and ${may("g.user_id", "g.sees", "$3::bigint")}), 0)::int as today`, [id, today, viewer]),
   ]);
   return { ...d, ...s, ...f } as Facts;

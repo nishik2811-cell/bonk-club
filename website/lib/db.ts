@@ -240,7 +240,31 @@ create table if not exists timetables (  -- only ever shown to the person it bel
   classes jsonb not null default '[]',
   month text,                     -- how many photos the AI has read for them, and in which month
   reads int not null default 0
-);`;
+);
+-- Exams and one-off things to do. Only the person themself ever sees them.
+create table if not exists exams (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users on delete cascade,
+  subject text not null,
+  day date not null,
+  at time,                        -- when it starts, if they know
+  feel smallint not null default 2 check (feel between 1 and 3), -- easy, okay, hard
+  parts text not null default ''  -- what's hard about it, in their words
+);
+create index if not exists exams_by_person on exams (user_id, day);
+create table if not exists todos (
+  id bigint generated always as identity primary key,
+  user_id bigint not null references users on delete cascade,
+  title text not null,
+  day date,
+  done_on date
+);
+create index if not exists todos_by_person on todos (user_id);
+alter table users add column if not exists bot_at timestamptz; -- only for the study bots in lib/bots.ts
+alter table exams add column if not exists color text not null default 'orange'; -- in the calendar
+alter table todos add column if not exists color text not null default 'grey';
+alter table plans add column if not exists exams boolean not null default false; -- written around their exam dates
+alter table plan_days add column if not exists exam_id bigint references exams on delete set null; -- the exam it's for: no use once that's over`;
 
 export async function localDb(dir?: string): Promise<Query> {
   const { PGlite } = await import("@electric-sql/pglite");

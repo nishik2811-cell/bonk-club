@@ -27,7 +27,7 @@ export default async function Profile() {
   const f = await facts(query, person.id, person.time_zone);
   await award(query, person.id, f);
   const [badges, stories, aims, [{ sees, picture }], members, linked, notch] = await Promise.all([badgesOf(query, person.id), rings(query, person.id), aimsOf(query, person.id, person.id), query<{ sees: Sees; picture: string | null }>(`select u.sees, ${PICTURE} from users u where u.id = $1`, [person.id]),
-    person.runs_group ? query<{ id: string; name: string; username: string }>("select id::text, name, username from users where id <> $1 and email_verified_at is not null order by name", [person.id]) : [], linkOf(query, person.id), hasNotch(query, person.id)]);
+    person.runs_group ? query<{ id: string; name: string; username: string }>("select id::text, name, username from users where id <> $1 and email_verified_at is not null and bot_at is null order by name", [person.id]) : [], linkOf(query, person.id), hasNotch(query, person.id)]);
   const got = badges.map((b) => b.badge), can = offers(f, got, aims.filter((a) => a.fresh));
   return (
     <>

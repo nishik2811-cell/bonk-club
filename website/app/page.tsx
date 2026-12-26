@@ -2,10 +2,12 @@ import { redirect } from "next/navigation";
 import { Scroll } from "./scroll";
 import { Top } from "./top";
 import { dayFor, minutesText } from "@/lib/days";
+import { examsOf, inDays } from "@/lib/calendar";
 import { query } from "@/lib/db";
 import { dayItems, myGoals } from "@/lib/goals";
 import { friendsNow } from "@/lib/friends";
 import { activePlan, newPlan, nowOn, pace, topicsOf } from "@/lib/plan";
+import { named } from "@/lib/named";
 import { progress } from "@/lib/progress";
 import { inbox, me } from "@/lib/session";
 
@@ -14,6 +16,7 @@ export default async function Home() {
   if (!person) redirect("/sign-in");
   const today = dayFor(person.time_zone);
   const [items, goals, [mine], friends, { asks }, plan, draft] = await Promise.all([dayItems(query, person.id, today), myGoals(query, person.id, today), progress(query, person.id, [person.id], person.time_zone), friendsNow(query, person.id, person.time_zone), inbox(), activePlan(query, person.id, today), newPlan(query, person.id, today)]);
+  const [exam] = await examsOf(query, person.id, today);
   const topics = plan ? await topicsOf(query, plan.id) : [];
   const studying = friends.filter((f) => f.doing === "studying").length, study = items.filter((i) => i.target_minutes), done = items.filter((i) => i.done).length;
   const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -21,10 +24,11 @@ export default async function Home() {
     <Scroll says={{
       study: study.length ? `${minutesText(study.reduce((n, i) => n + i.minutes, 0))} of ${minutesText(study.reduce((n, i) => n + i.target_minutes!, 0))}` : "Start a round",
       today: items.length ? (done === items.length ? "All done" : `${done} of ${items.length} done`) : "Nothing set",
+      calendar: exam ? `${exam.subject} ${inDays(exam.day, today).toLowerCase()}` : "Exams and to-dos",
       week: mine?.streak ? `${mine.streak}-day streak` : "No streak yet",
       goals: goals.length ? some(goals.length, "goal") : "Add your first",
       friends: asks ? some(asks, "request") : studying ? `${studying} studying now` : friends.length ? some(friends.length, "friend") : "Find yours",
-      planner: plan ? (pace(plan, today).fits ? topics[nowOn(plan)]?.topic ?? "Your plan" : "Your plan needs a choice") : draft?.state === "working" ? "Writing your plan" : draft?.state === "draft" ? "Your plan is ready" : "Plan with AI",
+      planner: plan ? (pace(plan, today).fits ? (topics[nowOn(plan)] && named(topics[nowOn(plan)])) ?? "Your plan" : "Your plan needs a choice") : draft?.state === "working" ? "Writing your plan" : draft?.state === "draft" ? "Your plan is ready" : "Plan with AI",
       profile: `@${person.username}`,
     }}><Top /></Scroll>
   );

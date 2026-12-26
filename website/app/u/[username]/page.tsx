@@ -12,6 +12,7 @@ import { query } from "@/lib/db";
 import { doingNow, friendsNow, howToday, personByUsername } from "@/lib/friends";
 import { dayItems } from "@/lib/goals";
 import { badgesOf, facts, rings } from "@/lib/profile";
+import { isBot } from "@/lib/named";
 import { me } from "@/lib/session";
 import { year } from "@/lib/stats";
 
@@ -21,7 +22,7 @@ export default async function Person({ params }: { params: Promise<{ username: s
   const them = await personByUsername(query, person.id, decodeURIComponent((await params).username).toLowerCase());
   if (!them) notFound();
   if (them.link === "you") redirect("/profile");
-  const hero = (line?: string) => <Hero on="friends">{them.picture && <Face name={them.name} picture={them.picture} />}<p className="tag">@{them.username}</p><h1>{them.name}</h1>{line && <p className="streak-line">{line}</p>}</Hero>;
+  const hero = (line?: string) => <Hero on="friends">{them.picture && <Face name={them.name} picture={them.picture} />}<p className="tag">@{them.username}{isBot(them.username) && " · Bot"}</p><h1>{them.name}</h1>{line && <p className="streak-line">{line}</p>}</Hero>;
   const isFriend = them.link === "friend", today = dayFor(them.time_zone);
   // Everyone sees what was set to "Everyone here"; the rest is for friends, and private things for nobody. The queries decide, not this page.
   const [now, items, aims, stories, f, badges, years] = await Promise.all([isFriend ? friendsNow(query, person.id, person.time_zone) : [], dayItems(query, them.id, today, person.id), aimsOf(query, them.id, person.id), isFriend ? rings(query, person.id) : [],

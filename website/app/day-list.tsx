@@ -5,7 +5,7 @@ import { addMinutes, tick, undoMinutes } from "./goal-actions";
 import { minutesText } from "@/lib/days";
 import type { Item } from "@/lib/goals";
 
-const Mark = ({ done }: { done: boolean }) => <svg className="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" />{done && <path d="M7 12.500l3.500 3.500L17.500 8.500" />}</svg>;
+export const Mark = ({ done }: { done: boolean }) => <svg className="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" />{done && <path d="M7 12.500l3.500 3.500L17.500 8.500" />}</svg>;
 
 // The same rounds and breaks as studying. One thing at a time, so the others wait while one is going.
 function StartTimer({ item, timer }: { item: Item; timer?: string }) { // timer: the goal it's going for, "" if none, and nothing at all for yesterday

@@ -1,3 +1,4 @@
+import calendar from "./art/calendar.jpg";
 import cloud from "./art/cloud.jpg";
 import friends from "./art/friends.jpg";
 import goals from "./art/goals.jpg";
@@ -12,6 +13,7 @@ const by = (title: string) => `${title}, Henri-Edmond Cross`;
 export const PLACES = {
   study: { name: "Study", href: "/study", src: cloud, top: "50% 14%", by: by("The Pink Cloud") },
   today: { name: "Today", href: "/today", src: today, top: "50% 45%", by: by("Sunset over the Sea") },
+  calendar: { name: "Calendar", href: "/calendar", src: calendar, top: "50% 45%", by: `${by("Almond Trees in Blossom")}. Photo: Francesco Bini, CC BY-SA 4.0` },
   week: { name: "Week", href: "/week", src: week, top: "50% 55%", by: by("The Beach at Saint-Clair") },
   goals: { name: "Goals", href: "/goals", src: goals, top: "50% 40%", by: by("Around My House") },
   friends: { name: "Friends", href: "/friends", src: friends, top: "50% 85%", by: by("Coastal View with Cypress Trees") },

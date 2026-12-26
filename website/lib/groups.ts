@@ -12,7 +12,8 @@ export type Member = Omit<Someone, "picture"> & { joined: boolean; link: Link };
 export type Group = { id: string; name: string; runs: boolean; people: Member[] };
 
 export const cleanName = (s: string) => s.normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40);
-const RUNS = "(select r.user_id from group_members r where r.group_id = $2 and r.joined_at is not null order by r.joined_at, r.user_id limit 1) = $1";
+const RUNS = "(select r.user_id from group_members r join users u on u.id = r.user_id where r.group_id = $2 and r.joined_at is not null and u.bot_at is null order by r.joined_at, r.user_id limit 1) = $1"; // never a bot
+const EMPTY = "not exists (select 1 from group_members o join users u on u.id = o.user_id where o.group_id = g.id and o.joined_at is not null and u.bot_at is null)";
 const SOMEONE_IN = "exists (select 1 from group_members o where o.group_id = m.group_id and o.joined_at is not null)";
 
 // Null when they already have as many groups as anyone needs.
@@ -34,7 +35,7 @@ export const takeOut = (q: Query, me: string, group: string, them: string) => q(
 // Also how you say no to being asked. A group nobody is left in goes away.
 export async function leave(q: Query, me: string, group: string) {
   await q("delete from group_members where user_id = $1 and group_id = $2", [me, group]);
-  await q("delete from study_groups g where g.id = $1 and not exists (select 1 from group_members o where o.group_id = g.id and o.joined_at is not null)", [group]);
+  await q(`delete from study_groups g where g.id = $1 and ${EMPTY}`, [group]);
 }
 
 // The ones you're in, and the ones waiting for your answer.

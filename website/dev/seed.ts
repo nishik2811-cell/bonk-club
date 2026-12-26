@@ -3,6 +3,7 @@ import * as a from "../lib/auth.ts";
 import { addDays, dayFor, weekday } from "../lib/days.ts";
 import { localDb } from "../lib/db.ts";
 import * as aims from "../lib/aims.ts";
+import * as c from "../lib/calendar.ts";
 import * as plans from "../lib/plan.ts";
 import * as f from "../lib/friends.ts";
 import * as g from "../lib/goals.ts";
@@ -55,6 +56,8 @@ await q("insert into pokes (from_id, to_id, day, kind) values ($5, $3, $4::date,
 for (const x of [asha, ravi, meera, kabir]) await p.award(q, x, await p.facts(q, x, zone));
 await q("update badges set earned_at = now() - interval '3 days' where not (user_id = $1 and badge = 'streak-7')", [asha]);
 await p.share(q, kabir, { kind: "streak", title: "13-day streak" }, "legs are gone"); await p.share(q, meera, { kind: "early", title: "Earned “Early bird”" }, "5am. never again");
+for (const [subject, day, at, feel, parts, color] of [["Maths", 9, "10:00", 3, "Integration, probability", "pink"], ["Physics", 13, "14:00", 2, "", "blue"], ["English", 16, null, 1, "", "yellow"]] as const) await c.saveExam(q, asha, today, null, { subject, day: addDays(today, day), at, feel, parts, color });
+for (const [title, day] of [["Print the hall ticket", 6], ["Return the library books", -1], ["Ask Ravi for the Physics notes", null]] as const) await c.addTodo(q, asha, title, day === null ? "" : addDays(today, day), today);
 console.log("ready", weekday(today), dev);
 // Plans: Ravi missed two days and can still catch up; Zoya missed too many.
 for (const [who, start, goal] of [[ravi, ago(4), "Algorithms exam"], [zoya, ago(9), "Learn the guitar"]] as const) {

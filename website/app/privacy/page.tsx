@@ -25,6 +25,7 @@ export default function Privacy() {
         <ul>
           <li>Anyone can make an account, and anyone with one can find your name, username and picture.</li>
           <li>You choose who sees your goals, streak, hours and badges: everyone here, friends, or only you. People in your study groups count as friends for this.</li>
+          <li>The study bots are part of the site, not people. Being friends with one shows your things to nobody.</li>
           <li>Other members never see your email address. Whoever runs the site looks after the database, so they could.</li>
         </ul>
 
@@ -41,8 +42,9 @@ export default function Privacy() {
         <ul>
           <li>Vercel runs the site, Neon holds the database and Gmail sends the emails.</li>
           <li>Notifications go through whoever makes your browser, like Google, Apple or Mozilla. They&apos;re encrypted, so only your device can read them.</li>
-          <li>If you use the AI planner, your goal goes to Tavily, which searches the web. Your goal, your level, your times and the topics in your plan go to NVIDIA, which writes it. Your name and email address don't.</li>
+          <li>If you use the AI planner, your goal goes to Tavily, which searches the web. For exams that's your subjects and what you're studying. Your goal, your level, your times, your exams with their dates and what you find hard, and the topics in your plan go to NVIDIA, which writes it. Your name and email address don't.</li>
           <li>If you upload a photo of your timetable, the photo and your batch go to NVIDIA to be read. The photo isn't kept here. Only you can see your timetable.</li>
+          <li>Only you can see your calendar, your exams and your to-do list.</li>
         </ul>
 
         <h2>Deleting your account</h2>

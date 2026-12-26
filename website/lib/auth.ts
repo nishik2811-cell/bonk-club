@@ -3,6 +3,7 @@
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Query } from "./db.ts";
+import { isBot } from "./named.ts";
 
 export type Person = { id: string; name: string; email: string; time_zone: string; runs_group: boolean; username: string };
 export type GoogleProfile = { sub: string; email: string; name: string };
@@ -59,6 +60,7 @@ const nameThem = (q: Query, id: string) => q("update users set username = coales
 export async function setUsername(q: Query, userId: string, typed: string): Promise<string | null> {
   const name = typed.trim().toLowerCase().replace(/^@/, "");
   if (!/^[a-z0-9_]{3,20}$/.test(name)) return "Use 3 to 20 letters, numbers or underscores.";
+  if (isBot(name)) return "Someone already has that username.";
   try { await q("update users set username = $2 where id = $1", [userId, name]); return null; }
   catch (e) { if ((e as { code?: string }).code === "23505") return "Someone already has that username."; throw e; }
 }
@@ -163,8 +165,8 @@ export async function checkPin(q: Query, userId: string, typed: string): Promise
 // Everything someone saved goes with them. Groups they leave empty go too, and if they ran the site, whoever has been here longest takes over.
 export async function deleteAccount(q: Query, userId: string) {
   await q("delete from users where id = $1", [userId]);
-  await q("delete from study_groups g where not exists (select 1 from group_members m where m.group_id = g.id and m.joined_at is not null)");
-  const [next] = await q<{ id: string }>("select id from users where email_verified_at is not null order by id limit 1");
+  await q("delete from study_groups g where not exists (select 1 from group_members m join users u on u.id = m.user_id where m.group_id = g.id and m.joined_at is not null and u.bot_at is null)");
+  const [next] = await q<{ id: string }>("select id from users where email_verified_at is not null and bot_at is null order by id limit 1");
   if (next) await maybeRunGroup(q, next.id);
 }
 
