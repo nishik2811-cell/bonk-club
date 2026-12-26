@@ -332,7 +332,7 @@ const NAMES = ["winter", "autumn", "rain", "summer", "spring", "bars"];
 const SKY = {
   winter: ["#0f1830", "#2b3c63"], autumn: ["#26110a", "#6b3114"], rain: ["#11181f", "#2c3b47"],
   summer: ["#123a4c", "#b4552a"], spring: ["#14301f", "#3b6a43"],
-  bars: ["#0d0a1c", "#241640"],
+  bars: ["#1b1230", "#43264f"],
 };
 let season, bits, flowers;
 function setSeason(name) {
@@ -399,16 +399,15 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
     }
     for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
   } else if (season === "bars") {
-    // Deep notes at both ends and high ones in the middle, where the words are. Never taller than the line under the time.
-    ctx.globalAlpha = .6 + .4 * k; // softer while small, when the words are in front of them
-    const n = BANDS * 2, step = W / n, wide = step * .62, most = h * (.62 - .22 * k);
-    for (let i = 0; i < n; i++) {
-      const tall = wide + levels[i < BANDS ? i : n - 1 - i] * (most - wide), x = i * step + (step - wide) / 2, hue = 330 - 330 * i / n;
-      const c = ctx.createLinearGradient(0, h - most, 0, h);
-      c.addColorStop(0, `hsl(${hue} 95% 70%)`); c.addColorStop(1, `hsl(${hue + 25} 85% 52%)`);
-      ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x, h - tall - 2, wide, tall, wide / 2); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    // Deep notes at both ends and high ones in the middle, where the words are, never taller than the line under the time.
+    const colors = ctx.createLinearGradient(0, 0, W, 0), most = h * (.56 - .08 * k);
+    SUNSET.forEach((c, i) => colors.addColorStop(i / (SUNSET.length - 1), c)); ctx.fillStyle = colors;
+    ctx.globalAlpha = .18; ctx.beginPath(); ctx.moveTo(0, h); // a soft glow behind them
+    for (let x = 0; x <= W; x += 4) ctx.lineTo(x, h - 4 - tallAt(x / W) * most * 1.1 - Math.sin(x / 34 + t * 1.6) * 1.5);
+    ctx.lineTo(W, h); ctx.fill();
+    ctx.globalAlpha = .7 + .3 * k; ctx.beginPath(); // softer while small, when the words are in front of them
+    for (let x = 1.5; x < W; x += 7) { const tall = 3 + tallAt((x + 2) / W) * (most - 3); ctx.roundRect(x, h - tall, 4, tall + 4, 2); }
+    ctx.fill(); ctx.globalAlpha = 1;
   } else {
     ground(h, 2 + 5 * k, "#1f4a2b");
     const size = .55 + .45 * k;
@@ -449,6 +448,13 @@ function strengths() { // how strong each pitch is, by the usual fast Fourier wa
     return most * Math.sqrt(pitch(i)); // high notes are always fainter, so this evens them out
   });
 }
+// How tall it is at a place from 0 to 1, blended with its neighbours so the bars flow instead of sticking out one by one.
+function tallAt(u) {
+  const v = Math.min(u, 1 - u) * 2 * (BANDS - 1), a = Math.floor(v), f = v - a;
+  const soft = (n) => (levels[Math.max(0, n - 1)] + 3 * levels[n] + levels[Math.min(BANDS - 1, n + 1)]) / 5;
+  return (soft(a) + (soft(Math.min(BANDS - 1, a + 1)) - soft(a)) * f * f * (3 - 2 * f)) ** 1.8; // the power makes loud and quiet further apart
+}
+const SUNSET = ["#ff7a59", "#ff8fa3", "#f096cd", "#b296f5", "#7eb0ff", "#b296f5", "#f096cd", "#ff8fa3", "#ffaa6e"];
 let want = new Float32Array(BANDS);
 function dance(now, dt) {
   if (season !== "bars") return;
