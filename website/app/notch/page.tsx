@@ -13,7 +13,7 @@ export default function Notch() {
         <h1>The notch</h1>
         <p>Your study timer and a cat, always on your screen. It shares one timer with the site, and it shows up when a round starts.</p>
         <div className="downloads"><a className="button" href={FILES + ".exe"}>Windows</a><a className="button" href={FILES + ".dmg"}>Mac</a><a className="button" href={FILES + ".deb"}>Ubuntu</a></div>
-        <p className="quiet">About 100 MB, or 200 MB for Mac. It works without the notch too: this is only if you want it.</p>
+        <p className="quiet">About 100 MB, or 220 MB for Mac. It works without the notch too: this is only if you want it.</p>
 
         <h2>Opening it the first time</h2>
         <p>Your computer will warn you, because the app isn&apos;t registered with Microsoft or Apple. That costs money every year. Only go past the warning if you got the file from this page.</p>
