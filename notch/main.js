@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({
     ...full, title: "Bonk Club", frame: false, transparent: true, resizable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false, hasShadow: false,
-    ...(mac && { type: "panel", enableLargerThanScreen: true }), // may sit over the menu bar, and never takes the keyboard
+    ...(mac && { type: "panel", enableLargerThanScreen: true, acceptFirstMouse: true }), // may sit over the menu bar, and never takes the keyboard
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
 

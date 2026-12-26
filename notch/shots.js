@@ -4,13 +4,40 @@ const fs = require("node:fs");
 const path = require("node:path");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Moves and clicks the computer's real mouse. Only for GitHub's Windows and Mac machines, never someone's own computer.
+const MOVE = {
+  win32: (steps) => ["powershell", ["-NoProfile", "-Command", `Add-Type -Name M -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'; ` +
+    steps.map(([x, y, click]) => `[void][W.M]::SetCursorPos(${x}, ${y}); Start-Sleep -Milliseconds 25; ` + (click ? "[W.M]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 60; [W.M]::mouse_event(4,0,0,0,0); " : "")).join("")]],
+  darwin: (steps) => ["osascript", ["-l", "JavaScript", "-e", `ObjC.import("CoreGraphics"); const go = (type, x, y) => { $.CGEventPost(0, $.CGEventCreateMouseEvent($(), type, { x, y }, 0)); delay(0.03); };` +
+    steps.map(([x, y, click]) => `go(5, ${x}, ${y});` + (click ? `delay(0.1); go(1, ${x}, ${y}); go(2, ${x}, ${y});` : "")).join("")]],
+};
+
 module.exports = async (win, dir, seasons) => {
   const js = (code) => win.webContents.executeJavaScript(code);
   const snap = async (name, rect) => fs.writeFileSync(path.join(dir, name + ".png"), (await win.webContents.capturePage(rect || await js("area(true)"))).toPNG());
   const until = async (pose) => { for (let i = 0; i < 1600; i++) { if ((await js("kitty.state()")).pose === pose) return; await wait(50); } assert.fail("never reached " + pose); };
 
+  const note = () => js(`window.noted = []; for (const t of ["pointermove", "pointerdown", "mouseleave"]) box.addEventListener(t, (e) => noted.push([t, Math.round(e.clientX), Math.round(e.clientY), e.movementX, e.movementY])); 0`);
+  const realMouse = async () => {
+    assert(process.env.CI && MOVE[process.platform], "this moves the real mouse");
+    const { screen } = require("electron"), b = win.getBounds(), mid = [b.width / 2, b.height / 2];
+    const move = async (...steps) => { const [cmd, args] = MOVE[process.platform](steps.map(([x, y, c]) => [Math.round(b.x + x), Math.round(b.y + y), c])); require("node:child_process").execFileSync(cmd, args, { stdio: "inherit" }); await wait(900); };
+    const line = (from, to, n = 12) => Array.from({ length: n }, (_, i) => from.map((v, k) => v + (to[k] - v) * (i + 1) / n));
+    const at = (sel) => js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const say = async (what) => console.log(what, JSON.stringify(screen.getCursorScreenPoint()), "open:", await js("open"), await js("JSON.stringify(noted.splice(0).slice(-6))"));
+    await note(); await js("kitty.setIdle(false)");
+    for (const edge of ["bottom", "top"]) {
+      await js(`setSpot("${edge}", ${mid[0]} - L); setSeason("winter")`); await move(mid); await say(edge + " away:"); assert.equal(await js("open"), false, "it should wait for the mouse");
+      const small = await at("#notch"); await move(...line(mid, small)); await say(edge + " over it:"); assert.equal(await js("open"), true, "the real mouse should open it");
+      const button = await at("#season"); await move(...line(small, button), [...button, true]); await say(edge + " clicked:"); assert.equal(await js("season"), "autumn", "a real click should change the season");
+      await move(...line(button, mid)); await say(edge + " left:"); assert.equal(await js("open"), false, "it should close when the real mouse leaves");
+    }
+    console.log("real mouse passed");
+  };
+
   const W = await win.webContents.executeJavaScript("LEN");
   if (process.env.ONLY === "hits") return hits();
+  if (process.env.ONLY === "mouse") return realMouse();
   win.setIgnoreMouseEvents(true); // it is on a real screen: a real mouse must not join in
   await js("autoHover = false; kitty.setIdle(false); setOpen(false)"); await wait(600);
   // the real space it takes on the screen: centred, and no taller than the top bar while small
@@ -96,8 +123,9 @@ module.exports = async (win, dir, seasons) => {
   await js(`onMusic(null); setOpen(false); setSeason("winter"); setSpot("top", ${size.width / 2} - L); autoHover = true`); await wait(600);
   assert.equal(await js("open"), false, "it should not open by itself");
   const [nx, ny] = [size.width / 2 + 200, 12];
+  await note();
   for (let i = 0; i < 6; i++) await mouse("mouseMove", nx + i * 3, ny, { movementX: 3 });
-  await wait(700); assert.equal(await js("open"), true, "hovering should open it");
+  await wait(700); assert.equal(await js("open"), true, "hovering should open it: " + await js("JSON.stringify(noted)"));
   const button = await centre("#season");
   await mouse("mouseMove", ...button, { movementX: 5 }); await mouse("mouseDown", ...button); await mouse("mouseUp", ...button); await wait(100);
   assert.equal(await js("season"), "autumn", "clicking the season should change it");

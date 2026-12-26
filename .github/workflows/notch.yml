@@ -21,8 +21,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: notch/package-lock.json }
       - run: npm ci
+      - name: Open, press and leave it with the real mouse
+        if: runner.os != 'Linux'
+        env: { ONLY: mouse }
+        run: mkdir -p shots && npx electron . --shots=shots
       - name: Try every season, pose, edge and hit
-        if: runner.os != 'Linux' # the Ubuntu test needs a whole desktop: npm test, on your own computer
+        if: runner.os != 'Linux' && !cancelled() # the Ubuntu test needs a whole desktop: npm test, on your own computer
         run: mkdir -p shots && npx electron . --shots=shots
       - run: npm run build
       - name: Open the built app and photograph the screen
