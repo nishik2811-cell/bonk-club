@@ -75,4 +75,18 @@ jobs:
       - run: npm ci
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # adds the pretend speakers
       - name: Really hear a sound and move the right part of the wave
+        if: runner.os == 'Windows'
         run: npx electron test-sound.js --need-sound
+      # A Mac asks before an app may hear the computer. Nobody is here to press Allow, so it's allowed beforehand.
+      - name: Really hear a sound on a Mac that allows it
+        if: runner.os == 'macOS'
+        run: |
+          sw_vers; node node_modules/electron/install.js; E="$PWD/node_modules/electron/dist/Electron.app"
+          /usr/libexec/PlistBuddy -c "Add :NSAudioCaptureUsageDescription string $(node -p 'require("./package.json").build.mac.extendInfo.NSAudioCaptureUsageDescription')" "$E/Contents/Info.plist"
+          codesign --force --deep --sign - "$E"
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do for what in AudioCapture ScreenCapture Microphone; do
+            sudo sqlite3 "$db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) values ('kTCCService$what', 'com.github.Electron', 0, 2, 3, 1, 'UNUSED', 0)" || true
+          done; done
+          open -n -W --stdout out.txt --stderr err.txt "$E" --args "$PWD/test-sound.js" --need-sound || true
+          cat out.txt; grep -vi "devtools" err.txt | head -30 || true
+          grep -q "sound passed" out.txt || { log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC" AND (eventMessage CONTAINS[c] "electron" OR eventMessage CONTAINS "AudioCapture")' | cut -c1-300 | tail -40; exit 1; }
