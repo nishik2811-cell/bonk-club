@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter_Tight, JetBrains_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { Boot, BOOT } from "./boot";
 import { Cursor } from "./cursor";
 import { Hits } from "./hits";
@@ -28,6 +29,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <main className="panel">{children}</main>
         {person && <Hits waiting={(await inbox()).hits} />}
         <Cursor />
+        <Analytics />
       </body>
     </html>
   );
