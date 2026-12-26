@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
+import { MAIL } from "@/lib/site";
 import { confirm, forgot, join, reset, signIn, type FormState } from "./actions";
 
 const Problem = ({ state }: { state: FormState }) => <p className="problem" role="alert">{state?.error}</p>;
@@ -51,7 +52,7 @@ export function JoinForm({ google }: { google: boolean }) {
         <button type="submit" disabled={busy}>{busy ? "Signing up…" : "Sign up"}</button>
       </form>
       <p className="quiet">Have an account? <Link href="/sign-in">Sign in</Link></p>
-      <p className="quiet"><Link href="/privacy">Privacy</Link></p>
+      <p className="quiet"><Link href="/privacy">Privacy</Link> · <a href={`mailto:${MAIL}`}>Email us</a></p>
     </>
   );
 }
@@ -74,7 +75,7 @@ export function SignInForm({ google, problem, notch }: { google: boolean; proble
       <p className="quiet"><Link href="/forgot">Forgot your password?</Link></p>
       {notch && google && <p className="quiet">If you use Google, press Connect in the notch again once you're in.</p>}
       <p className="quiet">New here? <Link href="/join">Sign up</Link></p>
-      <p className="quiet"><Link href="/privacy">Privacy</Link></p>
+      <p className="quiet"><Link href="/privacy">Privacy</Link> · <a href={`mailto:${MAIL}`}>Email us</a></p>
     </>
   );
 }

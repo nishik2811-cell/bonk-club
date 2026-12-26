@@ -2,21 +2,23 @@ import { redirect } from "next/navigation";
 import { Hero } from "../hero";
 import { Stories } from "../stories";
 import { GroupInvites, GroupList, MakeGroup } from "../g/group-ui";
+import { Inside } from "../g/inside";
 import { startCrew } from "../group-actions";
 import { FriendRows, InviteLink, PeopleRows, Search } from "./friends-ui";
 import { hasCrew, spareBots } from "@/lib/bots";
 import { query } from "@/lib/db";
 import { friendsNow, requests } from "@/lib/friends";
-import { myGroups } from "@/lib/groups";
+import { groupFor, myGroups } from "@/lib/groups";
 import { rings } from "@/lib/profile";
 import { me } from "@/lib/session";
 import { siteUrl } from "@/lib/site";
 
-export default async function Friends() {
+export default async function Friends({ searchParams }: { searchParams: Promise<{ group?: string; days?: string }> }) {
   const person = await me();
   if (!person) redirect("/sign-in");
-  const [friends, asks, stories, groups, bots, crew] = await Promise.all([friendsNow(query, person.id, person.time_zone), requests(query, person.id), rings(query, person.id), myGroups(query, person.id), spareBots(query, person.id), hasCrew(query, person.id)]);
-  const invites = groups.filter((g) => !g.joined), mine = groups.filter((g) => g.joined);
+  const { group, days } = await searchParams;
+  const [friends, asks, stories, groups, bots, crew, open] = await Promise.all([friendsNow(query, person.id, person.time_zone), requests(query, person.id), rings(query, person.id), myGroups(query, person.id), spareBots(query, person.id), hasCrew(query, person.id), /^\d{1,18}$/.test(group ?? "") ? groupFor(query, person.id, group!) : null]);
+  const invites = groups.filter((g) => !g.joined), mine = groups.filter((g) => g.joined), upTo = mine.findIndex((g) => g.id === open?.id) + 1 || mine.length;
   const studying = friends.filter((f) => f.doing === "studying").length;
   return (
     <>
@@ -28,7 +30,7 @@ export default async function Friends() {
         <Stories rings={stories} now={Date.now()} />
         {asks.theirs.length > 0 && <><h2 className="tag soft">Wants to be friends</h2><PeopleRows people={asks.theirs.map((p) => ({ ...p, link: "asking" as const }))} /></>}
         {invites.length > 0 && <><h2 className="tag soft">Asked you to join</h2><GroupInvites groups={invites} /></>}
-        {(friends.length > 0 || mine.length > 0) && <><h2 className="tag soft">Study groups</h2>{mine.length > 0 ? <GroupList groups={mine} /> : <p className="quiet">See how everyone in a group is doing, with all of you on one graph.</p>}
+        {(friends.length > 0 || mine.length > 0) && <><h2 className="tag soft">Study groups</h2>{mine.length > 0 ? <><GroupList groups={mine.slice(0, upTo)} open={open?.id} />{open && <Inside group={open} person={person} asked={days} />}{upTo < mine.length && <GroupList groups={mine.slice(upTo)} />}</> : <p className="quiet">See how everyone in a group is doing, with all of you on one graph.</p>}
           {friends.length > 0 && <MakeGroup friends={friends.map(({ id, name, username }) => ({ id, name, username })).sort((a, b) => a.name.localeCompare(b.name))} />}</>}
         {friends.length > 0 && <><h2 className="tag soft">Friends</h2><FriendRows friends={friends} rings={Object.fromEntries(stories.map((r) => [r.id, r.fresh ? "fresh" : "seen"]))} />
           {friends.some((f) => !f.cant) && <p className="quiet">You can hit each friend once a day, while they have something unfinished and aren't studying.</p>}</>}

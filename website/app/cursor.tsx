@@ -3,9 +3,9 @@ import { useEffect, useRef } from "react";
 
 // An orange square with a few words beside it instead of the arrow, for a mouse or touchpad only.
 // The words come from the nearest data-cursor. A new one shows at once as noise in the shape of the words,
-// flickers, and then its letters lock in here and there until it reads. Typing fields keep the text cursor.
+// flickers, and then its letters lock in here and there until it reads. It fades soon after, until you're over something else. Typing fields keep the text cursor.
 const NOISE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#%&*/";
-const FLICKER = 70, HOLD = 380, SETTLE = 260; // ms: between noise frames, all noise, letters locking in
+const FLICKER = 45, HOLD = 90, SETTLE = 120, STAY = 1100; // ms: between noise frames, all noise, letters locking in, then how long it reads
 const noise = () => NOISE[Math.floor(Math.random() * NOISE.length)];
 
 export function Cursor() {
@@ -14,7 +14,7 @@ export function Cursor() {
     const fits = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     const box = whole.current!, tag = label.current!, root = document.documentElement;
     let mouse = { x: 0, y: 0 }, at = { x: 0, y: 0 }, seen = false, frame = 0, before = 0;
-    let words = "", shown: string[] = [], locks: number[] = [], flickered = 0;
+    let words = "", shown: string[] = [], locks: number[] = [], flickered = 0, over = 0;
 
     const look = (target: Element, now: number) => {
       const typing = Boolean(target.closest("input:not([type=radio]):not([type=checkbox])"));
@@ -24,7 +24,7 @@ export function Cursor() {
       box.classList.toggle("light", Boolean(target.closest(".on-art, .stop button, .boot")));
       const next = typing || solid ? "" : target.closest<HTMLElement>("[data-cursor]")?.dataset.cursor ?? "";
       if (next === words) return;
-      words = next; flickered = 0;
+      words = next; flickered = 0; over = now + HOLD + SETTLE + STAY;
       locks = [...words].map(() => now + HOLD + Math.random() * SETTLE);
     };
     const spell = (now: number) => {
@@ -41,6 +41,7 @@ export function Cursor() {
       const target = document.elementFromPoint(mouse.x, mouse.y); // checked every frame: things change under a still mouse too
       if (target) look(target, now);
       spell(now);
+      box.classList.toggle("read", now > over);
       box.classList.toggle("flip", at.x + 24 + tag.offsetWidth > innerWidth);
       box.style.transform = `translate(${at.x}px, ${at.y}px)`;
       frame = requestAnimationFrame(loop);

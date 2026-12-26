@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Door } from "../hero";
-import { APP } from "@/lib/site";
+import { APP, MAIL } from "@/lib/site";
 
 export const metadata: Metadata = { title: `The notch · ${APP}`, description: "Your study timer and a cat, on your computer's screen." };
 const FILES = "https://github.com/nishik2811-cell/bonk-club-app/releases/latest/download/Bonk-Club"; // the names are set in notch/package.json
@@ -31,6 +31,7 @@ export default function Notch() {
           <li>The small cat by your clock has a menu to hide or show it, open it when you log in, or quit.</li>
           <li>Play a song in your browser or a music app, and it shows up with its buttons. If it doesn&apos;t, update that app, or play it in your browser.</li>
         </ul>
+        <p>Stuck? Write to <a href={`mailto:${MAIL}`}>{MAIL}</a> and say which computer you have.</p>
         <p><Link href="/">Back to {APP}</Link></p>
       </div>
     </Door>

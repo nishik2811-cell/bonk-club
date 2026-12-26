@@ -20,12 +20,12 @@ export async function makeGroup(_: GroupState, f: FormData): Promise<GroupState>
   const id = await groups.makeGroup(query, p.id, name, friends);
   if (!id) return { error: `That's the limit of ${groups.MOST_GROUPS} groups.` };
   fresh();
-  redirect(`/g/${id}`);
+  redirect(`/friends?group=${id}`);
 }
 export async function startCrew() {
   const id = await bots.startCrew(query, (await who()).id);
   fresh();
-  redirect(id ? `/g/${id}` : "/friends");
+  redirect(id ? `/friends?group=${id}` : "/friends");
 }
 export async function askIn(_: GroupState, f: FormData): Promise<GroupState> {
   const p = await who(), friends = friendsIn(f);
@@ -37,7 +37,7 @@ export async function askIn(_: GroupState, f: FormData): Promise<GroupState> {
 export async function joinGroup(id: string) {
   const joined = await groups.join(query, (await who()).id, idOf(id));
   fresh();
-  if (joined) redirect(`/g/${id}`);
+  if (joined) redirect(`/friends?group=${id}`);
 }
 export async function leaveGroup(id: string) { await groups.leave(query, (await who()).id, idOf(id)); fresh(); redirect("/friends"); }
 export async function takeOut(id: string, them: string) { await groups.takeOut(query, (await who()).id, idOf(id), idOf(them)); fresh(); }

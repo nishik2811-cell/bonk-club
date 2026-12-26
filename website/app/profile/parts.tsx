@@ -16,7 +16,7 @@ export function Badges({ got, locked }: { got: string[]; locked: boolean }) {
     <>
       <h2 className="tag soft">Badges · {got.length} of {Object.keys(BADGES).length}</h2>
       {!got.length && !locked && <p className="quiet">None yet.</p>}
-      <ul className="badges">{[...got, ...(locked ? rest : [])].map((b) => <li key={b}><Badge badge={b} got={got.includes(b)} /><b>{BADGES[b].name}</b><small>{BADGES[b].how}{!got.includes(b) && <span className="sr">, not earned yet</span>}</small></li>)}</ul>
+      <ul className="badges" data-cursor="COLLECT THEM ALL">{[...got, ...(locked ? rest : [])].map((b) => <li key={b}><Badge badge={b} got={got.includes(b)} /><b>{BADGES[b].name}</b><small>{BADGES[b].how}{!got.includes(b) && <span className="sr">, not earned yet</span>}</small></li>)}</ul>
     </>
   );
 }

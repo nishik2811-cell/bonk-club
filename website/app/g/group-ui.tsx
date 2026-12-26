@@ -8,8 +8,8 @@ const list = (names: string[]) => new Intl.ListFormat("en").format(names);
 const withWhom = (people: string[]) => (people.length ? `With ${list(people)}` : "Only you so far");
 const SEEN = "Everyone in a group sees what you show your friends, including people who join later. Anything set to “Only me” stays hidden.";
 
-export const GroupList = ({ groups }: { groups: GroupRow[] }) => (
-  <ul className="friends">{groups.map((g) => <li key={g.id}><Link href={`/g/${g.id}`}><span><b>{g.name}</b><small>{withWhom(g.people)}</small></span></Link></li>)}</ul>
+export const GroupList = ({ groups, open }: { groups: GroupRow[]; open?: string }) => (
+  <ul className="friends">{groups.map((g) => <li key={g.id} className="group"><Link href={g.id === open ? "/friends" : `/friends?group=${g.id}`} scroll={false} aria-expanded={g.id === open}><span><b>{g.name}</b><small>{withWhom(g.people)}</small></span></Link></li>)}</ul>
 );
 export function GroupInvites({ groups }: { groups: GroupRow[] }) {
   const [busy, go] = useTransition();

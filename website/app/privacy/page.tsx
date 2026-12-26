@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Door } from "../hero";
-import { APP } from "@/lib/site";
+import { APP, MAIL } from "@/lib/site";
 
 export const metadata: Metadata = { title: `Privacy · ${APP}` };
 
@@ -49,6 +49,9 @@ export default function Privacy() {
 
         <h2>Deleting your account</h2>
         <p>Press Delete account at the bottom of your profile. We email you a PIN, you type it in and confirm, and your account and everything in it are deleted straight away. If you connected Classroom, that's disconnected too. The database's recovery history can hold a copy for a little longer. If you can't sign in, choose a new password first.</p>
+
+        <h2>Questions</h2>
+        <p>Write to <a href={`mailto:${MAIL}`}>{MAIL}</a> about anything: your data, a problem, or an idea.</p>
 
         <p className="quiet">Last changed on 26 December 2026. <Link href="/sign-in">Back to {APP}</Link></p>
       </div>

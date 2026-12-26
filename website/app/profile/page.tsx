@@ -20,6 +20,7 @@ import { PICTURE } from "@/lib/picture";
 import { pushKey } from "@/lib/push";
 import type { Sees } from "@/lib/sees";
 import { me } from "@/lib/session";
+import { MAIL } from "@/lib/site";
 
 export default async function Profile() {
   const person = await me();
@@ -47,6 +48,7 @@ export default async function Profile() {
         {notch && <form action={disconnectNotch} className="linked"><span>The desktop notch is connected.</span><button className="plain">Disconnect</button></form>}
         {!notch && <p className="linked"><span>Want your timer and a cat on your computer&apos;s screen?</span><Link href="/notch">Get the notch</Link></p>}
         <p className="quiet">Signed in as {person.email}. Only you can see that.</p>
+        <p className="quiet">Something broken, or got an idea? Write to <a href={`mailto:${MAIL}`}>{MAIL}</a>.</p>
         {members.length > 0 && <details className="add"><summary>People on this site ({members.length})</summary><Members people={members} /></details>}
         <form action={signOut} className="out"><button className="small" type="submit">Sign out</button></form>
         <div className="leave"><DeleteAccount email={person.email} handsOver={members.length > 0} /></div>
