@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "electron . --ozone-platform=x11",
-    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && dbus-run-session -- python3 test_music.py",
+    "test": "mkdir -p shots && ./desk.sh electron . --ozone-platform=x11 --shots=shots && ./desk.sh electron test-menu.js --ozone-platform=x11 --password-store=basic && ./desk.sh node test-music.js && dbus-run-session -- python3 test_music.py",
     "build": "electron-builder --publish never"
   },
   "productName": "Bonk Club",

@@ -24,6 +24,9 @@ jobs:
       - name: See and control a song in a real browser
         if: runner.os != 'Linux'
         run: node test-music.js
+      - name: Hide it, show it, and leave it alone
+        if: runner.os != 'Linux' && !cancelled()
+        run: npx electron test-menu.js
       - name: Open, press and leave it with the real mouse
         if: runner.os != 'Linux' && !cancelled()
         env: { ONLY: mouse }

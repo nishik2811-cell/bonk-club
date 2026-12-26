@@ -4,19 +4,22 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const LINGER = 20e3; // how long it stays with nothing running
+const LINGER = 20e3; // how long it stays after a round that brought it up
 
 module.exports = (win, site, press) => {
   let now = { linked: false }, was, hushed = false, leaving, settling, glancing;
   let wanted = win.isVisible(), full = false; // full: another app fills the screen
+  let kept = wanted; // they opened it themselves, so it stays until they close it
   const briefly = new Set(); // what shows it for a moment even then: "hit", "round"
 
-  // ---- it's there while a round, break or pause is going; otherwise the desktop's own clock is back
+  // ---- it's there while a round, break or pause is going, or for as long as they want it; otherwise the desktop's own clock is back
   const page = (code) => win.webContents.executeJavaScript(code);
   function place() {
     if (win.isDestroyed()) return;
     const show = briefly.size > 0 || (wanted && !full);
-    if (show && !win.isVisible()) win.showInactive(); else if (!show && win.isVisible()) win.hide();
+    if (show === win.isVisible()) return;
+    if (show) win.showInactive(); else win.hide();
+    menu();
   }
   const up = () => { wanted = true; place(); };
   const awayIfIdle = () => {
@@ -26,7 +29,9 @@ module.exports = (win, site, press) => {
       if (!briefly.size && await page("open || Boolean(slide)")) awayIfIdle(); else { wanted = false; place(); } // not from under the mouse
     }, LINGER);
   };
-  function byHand() { hushed = full = false; up(); if (was === "none") awayIfIdle(); }
+  function byHand() { hushed = full = false; kept = true; clearTimeout(leaving); up(); }
+  // ✕ is only there while it's open, so fold it up first, or it would come back still open
+  async function close() { hushed = true; kept = false; await page("stopHits(); setOpen(false)"); setTimeout(() => { if (hushed) { wanted = false; briefly.clear(); place(); } }, 360); }
   function follow(next) {
     const state = !next.linked ? "apart" : next.timer?.state ?? "none", first = was === undefined, joined = was === "apart" && next.linked;
     const newMenu = now.linked !== next.linked; now = next;
@@ -36,7 +41,7 @@ module.exports = (win, site, press) => {
     const over = (was === "studying" && state === "break") || (was === "break" && state === "ready");
     was = state;
     if (over && full && !hushed) glance();
-    if (state === "none") return awayIfIdle();
+    if (state === "none") return kept ? undefined : awayIfIdle();
     clearTimeout(leaving);
     if (!hushed && state !== "apart") up();
   }
@@ -78,10 +83,10 @@ module.exports = (win, site, press) => {
   const icon = nativeImage.createFromPath(path.join(__dirname, "tray.png"));
   const tray = new Tray(process.platform === "darwin" ? icon.resize({ height: 18 }) : icon);
   tray.setToolTip("Bonk Club");
-  tray.on("click", byHand);
+  if (process.platform === "win32") tray.on("click", () => win.isVisible() ? close() : byHand()); // elsewhere a click opens the menu
   function menu() {
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "Show the notch", click: byHand },
+      win.isVisible() ? { label: "Hide the notch", click: close } : { label: "Show the notch", click: byHand },
       { label: "Open Bonk Club", click: () => shell.openExternal(site) },
       { type: "separator" },
       now.linked ? { label: "Connected (change it on your profile)", click: () => shell.openExternal(site + "/profile") } : { label: "Connect to your account…", click: () => { byHand(); press("connect"); } },
@@ -100,7 +105,5 @@ module.exports = (win, site, press) => {
   });
 
   app.on("second-instance", byHand); // opened again from the apps menu
-  // ✕ is only there while it's open, so fold it up first, or it would come back still open
-  const close = async () => { hushed = true; await page("stopHits(); setOpen(false)"); setTimeout(() => { if (hushed) { wanted = false; briefly.clear(); place(); } }, 360); };
   return { follow, close, struck, hitsOver, fullScreen };
 };

@@ -13,7 +13,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // On Linux it has to run this way to reach into the top bar, and that can only be chosen before it starts.
 const again = linux && arg("ozone-platform", "") !== "x11";
-if (again) { app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [...process.argv.slice(1), "--ozone-platform=x11"] }); app.exit(); }
+// Not app.relaunch: that waits inside the all-Linux file, which is gone once this copy closes.
+if (again) { spawn(process.env.APPIMAGE || process.execPath, [...process.argv.slice(1), "--ozone-platform=x11"], { detached: true, stdio: "inherit" }).unref(); app.exit(); }
 if (!again && !arg("shots", "") && !app.requestSingleInstanceLock()) app.exit(); // already open: that one shows itself
 
 if (arg("shots", "")) app.commandLine.appendSwitch("force-prefers-no-reduced-motion"); // the tests are about the movement

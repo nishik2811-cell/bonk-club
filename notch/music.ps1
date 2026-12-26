@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $Manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-$Song = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+$SongType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
 function Wait-For($what, $type) {
   $task = $asTask.MakeGenericMethod($type).Invoke($null, @($what))
@@ -41,7 +41,7 @@ while ($true) {
       if ($playing.Count -and $playing -notcontains $current) { $current = $playing[0] } # something playing wins, Spotify first; otherwise stay with the one that was paused
       $player = Get-Player
       if ($player) {
-        $song = Wait-For ($player.TryGetMediaPropertiesAsync()) $Song
+        $song = Wait-For ($player.TryGetMediaPropertiesAsync()) $SongType # not $Song: capitals make no difference here
         $state = $player.GetPlaybackInfo()
         if ($song.Title) { $info = [ordered]@{ title = $song.Title.Substring(0, [Math]::Min(200, $song.Title.Length)); artist = "$($song.Artist)"; playing = $state.PlaybackStatus -eq 'Playing'; next = $state.Controls.IsNextEnabled; prev = $state.Controls.IsPreviousEnabled } }
       }
