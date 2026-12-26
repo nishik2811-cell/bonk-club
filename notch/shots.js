@@ -107,6 +107,7 @@ module.exports = async (win, dir, seasons) => {
     assert({ top: r.y === 0, left: r.x === L, right: r.right === R, bottom: r.bottom === B }[edge], "not touching the " + edge + ": " + JSON.stringify(r));
     assert(r.x >= L && r.right <= R && r.y >= 0 && r.bottom <= B, "off the screen: " + JSON.stringify(r));
   };
+  await js(`$("update").hidden = false`); // the most buttons there can be
   for (const [edge, x, y, s] of [["right", R, B * .45, "winter"], ["bottom", mid, B, "autumn"], ["left", L, B * .6, "rain"], ["bottom", R - 160, B, "spring"], ["top", mid, 0, "winter"]]) {
     for (let i = 0; i < 60 && await js("Boolean(slide)"); i++) await wait(50);
     await js(`pickUp(); slide.keep = true; dragTo(${x}, ${y})`); await wait(700); await js("drop()"); await wait(100); await landed(edge);
@@ -115,6 +116,7 @@ module.exports = async (win, dir, seasons) => {
     assert(await js(`[...document.querySelectorAll("#keys button, #music button, #title")].every((el) => { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom; })`), edge + ": something is cut off");
     await js("onMusic(null); setOpen(false)"); await wait(450);
   }
+  await js(`$("update").hidden = true`);
   assert.deepEqual(JSON.parse(await js(`localStorage.getItem("spot")`))[0], "top");
   await js("setOpen(true)"); await wait(500);
 
