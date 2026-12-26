@@ -18,6 +18,7 @@
   // world rather than blending into it.
   const FUR = "#f4ecda"; // warm ivory
   const FUR_SHADE = "#d9d3e0"; // pale cool-gray, belly/haunch shading
+  const FUR_FAR = "#e0d4bf"; // the same ivory in shadow, for the legs on the far side
   const ACCENT = "#c3b7dc"; // lavender-gray, ears/tail tip/paw pads
   const EYE = "#8fd8ff"; // icy blue
   const NOSE = "#c9a0c2"; // muted lavender-rose
@@ -355,7 +356,7 @@
   }
 
   function drawLeg(ctx, l) {
-    const color = l.near ? FUR : FUR_SHADE;
+    const color = l.near ? FUR : FUR_FAR;
     const [x0, y0] = l.top;
     const [x1, y1] = l.paw;
     // a slight bend: the back leg's knee sits forward, the front leg's elbow back
