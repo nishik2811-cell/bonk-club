@@ -91,7 +91,7 @@
       "hardenedRuntime": false,
       "extendInfo": {
         "LSUIElement": true,
-        "NSAudioCaptureUsageDescription": "So the colourful bars can move with your music. The sound is never kept or sent anywhere."
+        "NSAudioCaptureUsageDescription": "So the wave in the notch can move with your music. The sound is never kept or sent anywhere."
       }
     },
     "win": {

@@ -8,7 +8,7 @@ const path = require("node:path");
 
 const arg = (name, fallback) => app.commandLine.getSwitchValue(name) || fallback;
 const linux = process.platform === "linux", mac = process.platform === "darwin", windows = process.platform === "win32";
-const SEASONS = ["winter", "autumn", "rain", "summer", "spring", "bars"];
+const SEASONS = ["winter", "autumn", "rain", "summer", "spring", "music"];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // On Linux it has to run this way to reach into the top bar, and that can only be chosen before it starts.

@@ -23,6 +23,8 @@
   #notch.bottom.open { border-radius: 22px 22px 0 0; }
   #clock { z-index: 1; right: 16px; top: calc((var(--bar) - 18px) / 2); font-size: 14px; line-height: 18px; font-weight: 700; text-shadow: 0 0 6px #000, 0 1px 2px #000; }
   .open #clock { top: 9px; font-size: 16px; }
+  #day { z-index: 1; right: 68px; top: calc((var(--bar) - 18px) / 2); line-height: 18px; white-space: nowrap; }
+  .open #day { top: 9px; right: 74px; }
   #what { left: 0; right: 0; top: 46px; text-align: center; opacity: 0; transition: opacity .2s; }
   .open #what { opacity: .92; }
   .keys { position: absolute; left: 50%; transform: translateX(-50%); bottom: 9px; display: flex; gap: 5px; opacity: 0; visibility: hidden; transition: opacity .2s; }
@@ -36,7 +38,7 @@
   #picks { display: contents; }
   #picks button { max-width: 110px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
   #song {
-    position: absolute; left: calc(50% + 60px); right: 82px; top: calc((var(--bar) - 18px) / 2); text-align: right;
+    position: absolute; left: calc(50% + 60px); right: 156px; top: calc((var(--bar) - 18px) / 2); text-align: right;
     font: 600 12px/18px "Inter Tight", Inter, system-ui, sans-serif; text-shadow: 0 0 5px #000, 0 1px 2px #000;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s;
   }
@@ -78,6 +80,7 @@
 <div id="notch">
   <canvas id="scene" aria-hidden="true"></canvas>
   <div id="time" role="timer">25:00</div>
+  <div id="day" class="label"></div>
   <div id="clock" class="label"></div>
   <div id="what" class="label"></div>
   <div id="song" hidden></div>
@@ -159,6 +162,7 @@ function keys() {
 function tick() {
   const left = Math.ceil(msLeft() / 1000);
   $("time").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+  const [day, month, date] = String(new Date()).split(" "); $("day").textContent = `${day} ${+date} ${month}`;
   $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   $("what").textContent = says();
 }
@@ -328,17 +332,17 @@ $("update").onclick = () => window.notch?.update();
 window.notch?.onUpdate((version) => { $("update").hidden = !version; $("update").title = `Version ${version} is out`; });
 
 // ---- seasons
-const NAMES = ["winter", "autumn", "rain", "summer", "spring", "bars"];
+const NAMES = ["winter", "autumn", "rain", "summer", "spring", "music"];
 const SKY = {
   winter: ["#0f1830", "#2b3c63"], autumn: ["#26110a", "#6b3114"], rain: ["#11181f", "#2c3b47"],
   summer: ["#123a4c", "#b4552a"], spring: ["#14301f", "#3b6a43"],
-  bars: ["#1b1230", "#43264f"],
+  music: ["#15101f", "#251a35"],
 };
 let season, bits, flowers;
 function setSeason(name) {
   season = NAMES.includes(name) ? name : "winter";
   $("season").textContent = season;
-  const count = { winter: 60, autumn: 26, rain: 70, summer: 16, spring: 22, bars: 0 }[season] * W / 340;
+  const count = { winter: 60, autumn: 26, rain: 70, summer: 16, spring: 22, music: 0 }[season] * W / 340;
   const leaf = ["#e2711d", "#c1440e", "#f2a541", "#a63c06", "#d98324"], petal = ["#ffc2d9", "#ffe3ee", "#ff9fc4"];
   bits = Array.from({ length: count }, () => ({
     x: Math.random(), y: Math.random(), v: rnd(.6, 1.4), r: rnd(.8, 2.1), p: rnd(0, TAU),
@@ -398,16 +402,21 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
       ctx.lineTo(W, h); ctx.fill();
     }
     for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
-  } else if (season === "bars") {
-    // Deep notes at both ends and high ones in the middle, where the words are, never taller than the line under the time.
-    const colors = ctx.createLinearGradient(0, 0, W, 0), most = h * (.56 - .08 * k);
-    SUNSET.forEach((c, i) => colors.addColorStop(i / (SUNSET.length - 1), c)); ctx.fillStyle = colors;
-    ctx.globalAlpha = .18; ctx.beginPath(); ctx.moveTo(0, h); // a soft glow behind them
-    for (let x = 0; x <= W; x += 4) ctx.lineTo(x, h - 4 - tallAt(x / W) * most * 1.1 - Math.sin(x / 34 + t * 1.6) * 1.5);
-    ctx.lineTo(W, h); ctx.fill();
-    ctx.globalAlpha = .7 + .3 * k; ctx.beginPath(); // softer while small, when the words are in front of them
-    for (let x = 1.5; x < W; x += 7) { const tall = 3 + tallAt((x + 2) / W) * (most - 3); ctx.roundRect(x, h - tall, 4, tall + 4, 2); }
-    ctx.fill(); ctx.globalAlpha = 1;
+  } else if (season === "music") {
+    // One sound wave on each side of the time, only where there are no words. The deep notes are in the middle, so each beat kicks it up there.
+    ctx.font = "600 12px 'Inter Tight', Inter, system-ui, sans-serif";
+    const words = $("song").hidden ? 0 : Math.min(W / 2 - 216, ctx.measureText($("song").textContent).width), half = 42 + 100 * k, mid = h * (.5 + .24 * k);
+    for (const [a, b, up] of [[14, W / 2 - half, h * (.47 + .06 * k)], [W / 2 + half, W - 14 - (1 - k) * (150 + words), h * (.47 - .23 * k)]]) {
+      const n = Math.round((b - a) / 5), step = (b - a) / n, down = Math.min(up, h - mid - 3), across = ctx.createLinearGradient(a, 0, b, 0);
+      ["#8fb4ff00", "#a9a4ff", "#d9a0f5", "#ffb3c7", "#ffd3a8", "#ffb3c7", "#d9a0f5", "#a9a4ff", "#8fb4ff00"].forEach((c, i) => across.addColorStop(i / 8, c));
+      ctx.fillStyle = across; ctx.shadowColor = "#d9a0f5"; ctx.shadowBlur = 6 + 10 * levels[1]; ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const off = Math.abs((i + .5) / n - .5) * 2, x = a + (i + .5) * step, wide = step * .8;
+        const tall = Math.cos(off * Math.PI / 2) ** .6 * levels[Math.round(off * (BANDS - 1))] * (i % 3 === 1 ? 1 : i % 3 ? .5 : .72);
+        for (const to of [-2 - up * tall, 2 + down * tall]) { ctx.moveTo(x - wide, mid); ctx.quadraticCurveTo(x - .9, mid, x, mid + to); ctx.quadraticCurveTo(x + .9, mid, x + wide, mid); }
+      }
+      ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#fff8f0"; ctx.beginPath(); ctx.ellipse((a + b) / 2, mid, (b - a) / 2, 1.1, 0, 0, TAU); ctx.fill();
+    }
   } else {
     ground(h, 2 + 5 * k, "#1f4a2b");
     const size = .55 + .45 * k;
@@ -421,7 +430,7 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
   }
 }
 
-// ---- the bars' ears: the last bit of sound, split from deep to high
+// ---- the wave's ears: the last bit of sound, split from deep to high
 const BANDS = 34, HEAR = 2048, sound = new Float32Array(HEAR), levels = new Float32Array(BANDS), pitch = (i) => 50 * 180 ** (i / BANDS);
 let playing = false, rate = 24000, fresh = false, loud = 0, heardAt = -1e9, askedAt = 0, ears = null;
 function onSound(part, hz) {
@@ -448,37 +457,33 @@ function strengths() { // how strong each pitch is, by the usual fast Fourier wa
     return most * Math.sqrt(pitch(i)); // high notes are always fainter, so this evens them out
   });
 }
-// How tall it is at a place from 0 to 1, blended with its neighbours so the bars flow instead of sticking out one by one.
-function tallAt(u) {
-  const v = Math.min(u, 1 - u) * 2 * (BANDS - 1), a = Math.floor(v), f = v - a;
-  const soft = (n) => (levels[Math.max(0, n - 1)] + 3 * levels[n] + levels[Math.min(BANDS - 1, n + 1)]) / 5;
-  return (soft(a) + (soft(Math.min(BANDS - 1, a + 1)) - soft(a)) * f * f * (3 - 2 * f)) ** 1.8; // the power makes loud and quiet further apart
-}
-const SUNSET = ["#ff7a59", "#ff8fa3", "#f096cd", "#b296f5", "#7eb0ff", "#b296f5", "#f096cd", "#ff8fa3", "#ffaa6e"];
-let want = new Float32Array(BANDS);
+let want = new Float32Array(BANDS), usual = new Float32Array(BANDS);
 function dance(now, dt) {
-  if (season !== "bars") return;
+  if (season !== "music") return;
   const deaf = now - heardAt > 1500;
   if (still) want.fill(.35);
   else if (!playing) want.fill(0);
   else if (deaf) { // it can't hear, so it pretends. Asking again helps when the sound has moved to other headphones
-    want = want.map((_, i) => .3 + .22 * Math.sin(now / 260 + i * .7) + .2 * Math.sin(now / 171 - i * 1.3) * Math.sin(now / 900 + i));
+    want = want.map((_, i) => Math.max(.08, (i < 12 ? .95 * Math.exp(-(now % 520) / 170) : .6 * Math.exp(-((now + 260) % 520) / 120)) * (.55 + .45 * Math.sin(now / 300 + i * 1.9)) + .16 * Math.sin(now / 171 - i * 1.3)));
     if (now - askedAt > 10e3) listen();
   } else if (fresh) {
     fresh = false; const all = strengths(), top = Math.max(...all);
     loud = Math.max(top, loud * .995); // quiet songs dance as much as loud ones
-    want = want.map((_, i) => Math.max(0, 1 + Math.log10(all[i] / loud + 1e-9) / 2));
+    want = want.map((_, i) => { // what just got louder jumps, and what only goes on settles down
+      const now = Math.max(0, 1 + Math.log10(all[i] / loud + 1e-9) / 1.6), was = usual[i]; usual[i] += (now - was) * .05;
+      return Math.max(0, Math.min(1, now * .5 + (now - was) * 1.8));
+    });
   }
-  for (let i = 0; i < BANDS; i++) levels[i] += (want[i] - levels[i]) * (still ? 1 : 1 - Math.exp(-dt * (want[i] > levels[i] ? 30 : 8))); // up quickly, down gently
+  for (let i = 0; i < BANDS; i++) levels[i] += (want[i] - levels[i]) * (still ? 1 : 1 - Math.exp(-dt * (want[i] > levels[i] ? 45 : 11))); // up at once, down a little slower
 }
-function listen() { // only while the bars are showing and something plays
-  const on = season === "bars" && playing && !still && !document.hidden;
+function listen() { // only while the wave is showing and something plays
+  const on = season === "music" && playing && !still && !document.hidden;
   if (!on && !askedAt) return;
   askedAt = on ? performance.now() : 0; ears?.getTracks().forEach((t) => t.stop()); ears = null;
   window.notch?.listen(on);
 }
 async function hear() { // Windows and Mac: the app calls this when it's allowed to
-  const got = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const got = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch((e) => { throw Error(`${e.name}: ${e.message}`); });
   got.getVideoTracks().forEach((t) => t.stop());
   if (!askedAt) return got.getTracks().forEach((t) => t.stop());
   ears = got;
