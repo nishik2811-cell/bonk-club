@@ -428,8 +428,8 @@ function scene(t, h, k) { // h: height now, k: 0 resting .. 1 open
     }
     for (const b of bits) disc(b.x * W + Math.sin(t * .6 + b.p) * 10, b.y * h * .8 + Math.cos(t * .7 + b.p) * 4, 1.2, `rgba(255,236,150,${.35 + .45 * Math.sin(t * 2 + b.p)})`);
   } else if (season === "music") {
-    // One sound wave on each side of the time; while small only the left one, as the right has the song's name. The deep notes are in the middle, so each beat kicks it up there.
-    const half = 42 + 100 * k, mid = h * (.5 + .24 * k);
+    // One sound wave on each side of the time and the buttons; while small only the left one, as the right has the song's name. The deep notes are in the middle, so each beat kicks it up there.
+    const half = 42 + Math.max(100, $("keys").offsetWidth / 2 - 30) * k, mid = h * (.5 + .24 * k);
     for (const [a, b, up, seen] of [[14, W / 2 - half, h * (.47 + .06 * k), 1], [W / 2 + half, W - 14, h * .24, k]]) {
       if (!seen) continue;
       ctx.globalAlpha = seen;
