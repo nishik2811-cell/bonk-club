@@ -40,11 +40,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     <>
       {top}
       <section className="page">
-        {items.length > 0 && <DayList items={items} day={today} timer={timer?.state === "studying" || timer?.state === "paused" ? timer.goal_id : ""} />}
-        {plans.map((p, i) => <PlanToday key={p.id} plan={p} topics={topics[i]} today={today} link={plans.length > 1 ? `Plan: ${p.goal}` : "From your plan"} />)}
+        {items.length > 0 && <DayList items={items} day={today} timer={timer?.state === "studying" || timer?.state === "paused" ? timer.goal_id : ""} under={Object.fromEntries(plans.map((p, i) => [p.goal_id!, <PlanToday key={p.id} plan={p} topics={topics[i]} today={today} under />]))} />}
+        {plans.map((p, i) => !items.some((x) => x.line === p.goal_id) && <PlanToday key={p.id} plan={p} topics={topics[i]} today={today} title />)}
         {!items.length && (goals.length ? <p>Enjoy the day off. Days with nothing set don't break your streak.</p> : <p>Start with one thing you want to keep up. <Link href="/goals">Add your first goal</Link></p>)}
-        <h2 className="tag soft">To do</h2>
+        <h2 className="big">To do</h2>
         <Todos todos={todos} today={today} />
+        <p className="quiet"><Link href="/todo">Your whole to-do list</Link>, with your plans and long-term goals</p>
         {exams.length > 0 && <><h2 className="tag soft"><Link href="/calendar">Exams coming up</Link></h2><ExamList exams={exams.slice(0, 4).map((e) => ({ ...e, when: inDays(e.day, today) }))} /></>}
         <ClassesToday classes={classes} day={weekday(today)} now={now < 240 ? now + 1440 : now} />
         <Classroom person={person} said={(await searchParams).classroom} />

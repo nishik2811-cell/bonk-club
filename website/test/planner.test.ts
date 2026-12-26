@@ -26,7 +26,7 @@ test("a goal becomes a draft with real sources", async () => {
   answer = () => "Sure!\n```json\n" + JSON.stringify(days(7, [1, 9, "2", 1])) + "\n```";
   const u = await person(), plan = (await make(u)) as p.Plan, topics = await p.topicsOf(q, plan.id);
   assert.deepEqual([plan.state, plan.count, plan.base, plan.note], ["draft", 7, 95, "It fits."]);
-  assert.deepEqual([topics[0], plan.sources], [{ topic: "T1", task: "Read", sources: [{ title: "Syllabus", url: "https://uni.example/s" }], exam: null }, [{ title: "Syllabus", url: "https://uni.example/s" }]]);
+  assert.deepEqual([topics[0], plan.sources], [{ topic: "T1", task: "Read", sources: [{ title: "Syllabus", url: "https://uni.example/s" }], exam: null, done: false }, [{ title: "Syllabus", url: "https://uni.example/s" }]]);
   assert.equal(calls.filter((c) => c.url.endsWith("/search")).length, 3);
   assert.equal(await p.usePlan(q, u, D(0), "friends"), true);
   assert.equal((await make(u) as p.Plan).goal, want.goal, "another one next to it"); await p.dropDraft(q, u);
@@ -72,4 +72,16 @@ test("fewer topics keeps what's done and makes the rest fit", async () => {
   await q("delete from sessions"); answer = () => "no"; await p.settle(q, u, D(12));
   assert.equal(await ai.startTrim(q, u, D(12)), true); await ai.trimPlan(q, u, D(12));
   const same = (await p.activePlan(q, u, D(12)))!; assert.deepEqual([same.count, same.trimming], [8, false]); assert.match(same.problem!, /as it was/);
+});
+test("with lectures it looks for practice, not a syllabus, and lists no pages it didn't use", async () => {
+  answer = (b) => (b.messages[0].content.includes('"hard"') ? { lectures: [{ n: 1, hard: 2, hours: 5 }] } : days(Number(/exactly (\d+) days/.exec(b.messages[1].content)![1]), []));
+  const lectures = [{ name: "Recovery", pages: 30, words: 900, text: "Log-based recovery" }], plan = (await make(await person(), { ...want, lectures })) as p.Plan, asked = calls.filter((c) => c.url.endsWith("/search")).map((c) => c.body.query);
+  assert.equal(plan.state, "draft"); assert.deepEqual(asked, ["Physics finals explained with examples", "Physics finals practice problems with solutions"]); assert.deepEqual(plan.sources, []);
+  assert.deepEqual(ai.extras("dbw", [{ ...lectures[0], about: "database recovery" }, { ...lectures[0], about: "database recovery" }, { ...lectures[0], about: "SQL joins" }])[0], "database recovery, SQL joins explained with examples");
+  assert.equal(ai.readWeights('{"lectures":[{"n":1,"hours":2,"hard":1,"about":"  log recovery "}]}', lectures)[0].about, "log recovery");
+  assert.ok(((await make(await person())) as p.Plan).sources.length, "without lectures the pages are still listed");
+});
+test("an answer written twice, or with braces in its words, is still read", () => {
+  const one = '{"lectures":[{"n":1,"hours":5,"hard":3,"about":"sets {a, b} and \\"trees\\""}]}', all = [{ name: "A", pages: 9, words: 90, text: "" }];
+  for (const a of [one, `${one}\n\n${one}`, `Here you go:\n${one}\nDone }`]) assert.equal(ai.readWeights(a, all)[0].hours, 5); assert.throws(() => ai.firstJson('{"a": 1')); assert.throws(() => ai.firstJson("no"));
 });

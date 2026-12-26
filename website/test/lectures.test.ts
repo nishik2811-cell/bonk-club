@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { deflateRawSync, gunzipSync } from "node:zlib";
 import { test } from "node:test";
-import { brief, cleanLectures, lectureDay, lecturesAsk, outline, readLecture, shareOut, type Lecture } from "../lib/lectures.ts";
+import { brief, cleanLectures, lectureDay, inOrder, lecturesAsk, orderOf, outline, readLecture, shareOut, type Lecture } from "../lib/lectures.ts";
 import { readWeights } from "../lib/planner.ts";
 
 // The smallest zip that works, with one packed file per name.
@@ -39,7 +39,7 @@ test("a long file still fits, start to end", () => {
 test("only what a lecture should have is kept from what's sent", () => {
   assert.deepEqual(cleanLectures("{bad"), []); assert.deepEqual(cleanLectures('{"a":1}'), []);
   assert.deepEqual(cleanLectures(JSON.stringify([{ name: "A\u0000", pages: 10, words: -4, text: "x".repeat(20000), hours: 500, hard: 9 }, { name: "", pages: 3 }, { name: "B" }, null])), [{ name: "A", pages: 10, words: 0, text: "x".repeat(12000) }]);
-  assert.equal(cleanLectures(JSON.stringify(Array(50).fill({ name: "A", pages: 1 }))).length, 20);
+  assert.equal(cleanLectures(JSON.stringify(Array(50).fill({ name: "A", pages: 1 }))).length, 40);
 });
 test("long and hard lectures get more of the plan, and short ones share", () => {
   const l = (name: string, hours: number, hard: 1 | 2 | 3): Lecture => ({ name, pages: 40, words: 900, text: "1: Intro", hours, hard }), all = [l("Joins", 1.5, 1), l("Normal forms", 6, 3), l("Intro", 0.5, 1)];
@@ -55,4 +55,14 @@ test("what the planner thinks of each lecture is checked, and guessed where it s
   const all = cleanLectures(JSON.stringify([{ name: "A", pages: 60, words: 100 }, { name: "B", pages: 60, words: 100 }, { name: "C", pages: 5, words: 10 }])), exams = [{ id: "7" }] as any;
   const got = readWeights('{"lectures":[{"n":1,"hours":99,"hard":3,"subject":1},{"n":3,"hours":"lots","hard":8,"subject":4}]}', all, exams).map((l) => [l.hours, l.hard, l.exam]);
   assert.deepEqual(got, [[12, 3, "7"], [2, 2, null], [0.25, 2, null]]); assert.throws(() => readWeights("{}", all));
+});
+test("lectures go by their number, whichever was added first", () => {
+  const names = (...n: string[]) => inOrder(n.map((name) => ({ name, pages: 9, words: 90, text: "" }))).map((l) => l.name);
+  assert.deepEqual(names("L30 Transaction-1", "L31 Transaction-2", "L27 FD-1", "L9 ER"), ["L9 ER", "L27 FD-1", "L30 Transaction-1", "L31 Transaction-2"]);
+  assert.deepEqual(names("Unit 2 L1", "Unit 1 L5", "Unit 1"), ["Unit 1", "Unit 1 L5", "Unit 2 L1"]); assert.deepEqual(names("Joins", "L2", "Algebra"), ["Joins", "L2", "Algebra"]);
+  const l = (name: string, at?: number, place?: number) => ({ name, pages: 9, words: 90, text: "", at, place }), to = (...all: Lecture[]) => orderOf(all)?.map((x) => x.name);
+  assert.deepEqual(to(l("Joins", 300), l("L2", 100), l("Algebra", 200)), ["L2", "Algebra", "Joins"], "by the day they were uploaded"); assert.deepEqual(to(l("L2", 1), l("L1", 9)), ["L1", "L2"], "numbers come first");
+  assert.equal(to(l("Joins", 300), l("Algebra")), undefined); assert.equal(to(l("Joins", 5), l("Algebra", 5)), undefined); assert.deepEqual(to(l("L1", 1), l("L2", 2, 2), l("L3", 3, 1)), ["L3", "L2", "L1"], "what they said wins");
+  assert.equal(cleanLectures(JSON.stringify([{ ...l("A", 1766000000000), place: 3 }]))[0].at, 1766000000000); assert.ok(!("place" in cleanLectures(JSON.stringify([l("A", 1, 3)]))[0]));
+  assert.match(lecturesAsk(["L30 B", "L27 A"].map((name) => ({ name, pages: 9, words: 90, text: "" })), 45, 9), /"L27 A"[^]*"L30 B"/);
 });

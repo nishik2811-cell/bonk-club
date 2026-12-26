@@ -84,14 +84,15 @@ function TodoRow({ todo, today }: { todo: Todo; today: string }) {
     </li>
   );
 }
-export function Todos({ todos, today, day }: { todos: Todo[]; today: string; day?: string }) {
-  const [state, act, busy] = useActionState(addTodo, undefined), [repeat, set] = useState(false), on = weekday(day ?? today);
+// "day" is the one new things go on, or "" for no date. "quick" is one line, with the buttons once something's typed.
+export function Todos({ todos, today, day, quick }: { todos: Todo[]; today: string; day?: string; quick?: string }) {
+  const [state, act, busy] = useActionState(addTodo, undefined), [repeat, set] = useState(false), on = weekday(day || today);
   useEffect(() => { if (state?.saved) set(false); }, [state?.saved]);
   return <>
     {todos.length > 0 && <ul className="day">{todos.map((t) => <TodoRow key={`${t.id} ${t.day}`} todo={t} today={today} />)}</ul>}
-    <form className="todo-add" key={state?.saved} onSubmit={submit(act)}>
-      <label><span className="sr">Something to do</span><input name="title" required maxLength={120} placeholder="Submit the lab file" autoComplete="off" autoFocus={Boolean(state?.saved)} /></label>
-      {day ? <input type="hidden" name="day" value={day} /> : <label><span className="sr">Date (optional)</span><input name="day" type="date" /></label>}
+    <form className={quick ? "todo-add quick" : "todo-add"} key={state?.saved} onSubmit={submit(act)}>
+      <label><span className="sr">Something to do</span><input name="title" required maxLength={120} placeholder={quick ?? "Submit the lab file"} autoComplete="off" autoFocus={Boolean(state?.saved)} /></label>
+      {day !== undefined ? <input type="hidden" name="day" value={day} /> : <label><span className="sr">Date (optional)</span><input name="day" type="date" /></label>}
       <button type="button" className="plain" aria-expanded={repeat} onClick={() => set(!repeat)}>{repeat ? "Just once" : "Repeat"}</button>
       <button className="small" disabled={busy}>Add</button>
       {repeat && <fieldset className="every"><legend>Every week on</legend><input type="hidden" name="repeats" value="1" /><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="repeat" value={i} defaultChecked={i === on} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>}

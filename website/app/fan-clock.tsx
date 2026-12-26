@@ -88,7 +88,8 @@ function draw(canvas: HTMLCanvasElement, still: boolean, run: { current: Run | n
     }
   };
 
-  const loop = () => { paint(); if (still) timer = window.setTimeout(loop, 1000 - (Date.now() % 1000) + 5); else frame = requestAnimationFrame(loop); };
+  // 30 times a second is plenty for something this slow, and leaves the rest of the page twice the room.
+  const loop = () => { if (still || performance.now() - before > 30) paint(); if (still) timer = window.setTimeout(loop, 1000 - (Date.now() % 1000) + 5); else frame = requestAnimationFrame(loop); };
   loop();
   return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
 }

@@ -35,7 +35,7 @@ function Pick({ friends, room }: { friends: Pal[]; room: number }) {
   const found = left.filter((f) => f.name.toLowerCase().includes(words) || f.username.startsWith(words)), full = picked.length >= room;
   const add = (f: Pal) => { set([...picked, f]); type(""); box.current?.focus(); };
   return (
-    <fieldset className="picker"><legend>Who's in it?</legend>
+    <fieldset className="who-in"><legend>Who's in it?</legend>
       {picked.length > 0 && <div className="choices">{picked.map((f) => <button key={f.id} type="button" className="small strong" aria-label={`Take ${f.name} off the list`} onClick={() => set(picked.filter((p) => p.id !== f.id))}>{f.name} ✕<input type="hidden" name="friend" value={f.id} /></button>)}</div>}
       {full ? <small role="status">That's everyone a group can hold.</small> : <>
         {friends.length > SHOWN && <input ref={box} type="search" aria-label="Search your friends" placeholder="Search your friends" value={typed} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key !== "Enter") return; e.preventDefault(); if (words && found[0]) add(found[0]); }} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} />}

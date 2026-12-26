@@ -14,7 +14,7 @@ export function Cursor() {
     const fits = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     const box = whole.current!, tag = label.current!, root = document.documentElement;
     let mouse = { x: 0, y: 0 }, at = { x: 0, y: 0 }, seen = false, frame = 0, before = 0;
-    let under: Element | undefined, words = "", shown: string[] = [], locks: number[] = [], flickered = 0, over = 0;
+    let under: Element | undefined, words = "", shown: string[] = [], locks: number[] = [], flickered = 0, over = 0, wide = 0;
 
     const look = (target: Element, now: number) => {
       const typing = Boolean(target.closest("textarea, input:not([type=radio]):not([type=checkbox])"));
@@ -26,6 +26,7 @@ export function Cursor() {
       if (next === words) return;
       words = next; flickered = 0; over = now + HOLD + SETTLE + STAY;
       locks = [...words].map(() => now + HOLD + Math.random() * SETTLE);
+      wide = words.length * 8; // 13px letters all as wide as each other. Measuring it every frame made the whole page stutter
     };
     const spell = (now: number) => {
       const fresh = now - flickered > FLICKER;
@@ -35,7 +36,7 @@ export function Cursor() {
       if (tag.textContent !== text) tag.textContent = text;
     };
     const loop = (now: number) => {
-      const near = 1 - Math.exp(-26 * Math.min(0.05, (now - before) / 1000)); // eases to the mouse the same at any screen speed
+      const near = 1 - Math.exp(-45 * Math.min(0.05, (now - before) / 1000)); // eases to the mouse the same at any screen speed
       before = now;
       const top = [...document.querySelectorAll("dialog:modal")].at(-1); // a pop-up covers everything opened before it, so the cursor is put on top again
       if (top !== under || !box.matches(":popover-open")) { under = top; if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
@@ -44,18 +45,19 @@ export function Cursor() {
       if (target) look(target, now);
       spell(now);
       box.classList.toggle("read", now > over);
-      box.classList.toggle("flip", at.x + 24 + tag.offsetWidth > innerWidth);
+      box.classList.toggle("flip", at.x + 24 + wide > innerWidth);
       box.style.transform = `translate(${at.x}px, ${at.y}px)`;
       frame = requestAnimationFrame(loop);
     };
     const hide = () => { seen = false; words = ""; root.classList.remove("own-cursor", "typing"); cancelAnimationFrame(frame); };
     const move = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return hide();
+      if (e.pointerType !== "mouse" || (e.target as Element).tagName === "IFRAME") return hide();
       mouse = { x: e.clientX, y: e.clientY };
       if (!seen) { seen = true; at = { ...mouse }; root.classList.add("own-cursor"); before = performance.now(); frame = requestAnimationFrame(loop); }
     };
-    const stop = () => { hide(); removeEventListener("pointermove", move); root.removeEventListener("mouseleave", hide); removeEventListener("blur", hide); };
-    const start = () => { stop(); if (fits.matches) { addEventListener("pointermove", move); root.addEventListener("mouseleave", hide); addEventListener("blur", hide); } };
+    const into = (e: PointerEvent) => { if ((e.target as Element).tagName === "IFRAME") hide(); }; // a window of Google's: the mouse is its own in there
+    const stop = () => { hide(); removeEventListener("pointermove", move); removeEventListener("pointerover", into); root.removeEventListener("mouseleave", hide); removeEventListener("blur", hide); };
+    const start = () => { stop(); if (fits.matches) { addEventListener("pointermove", move); addEventListener("pointerover", into); root.addEventListener("mouseleave", hide); addEventListener("blur", hide); } };
     start();
     fits.addEventListener("change", start);
     return () => { stop(); fits.removeEventListener("change", start); };

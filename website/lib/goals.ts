@@ -7,7 +7,7 @@ import { may, type Sees } from "./sees.ts";
 export type GoalInput = { title: string; days: number; targetMinutes: number | null; sees?: Sees };
 export type Goal = { sees: Sees; id: string; line: string; title: string; days: number; target_minutes: number | null; ends_on: string | null; is_new: boolean; planned: boolean;
   next: { days: number; target_minutes: number | null } | null };
-export type Item = { id: string; title: string; target_minutes: number | null; minutes: number; by_hand: number; last: number; done: boolean }; // last: the newest bit of time, which can be removed
+export type Item = { line: string; id: string; title: string; target_minutes: number | null; minutes: number; by_hand: number; last: number; done: boolean }; // last: the newest bit of time, which can be removed
 
 export const MOST_GOALS = 20, MOST_MINUTES = 16 * 60;
 
@@ -80,7 +80,7 @@ export async function keepGoal(q: Query, userId: string, today: string, id: stri
 // What was set for one day, and how it went, as far as the viewer may see it.
 export async function dayItems(q: Query, userId: string, day: string, viewer = userId): Promise<Item[]> {
   const rows = await q<Omit<Item, "done"> & { ticked: boolean }>(
-    `select g.id::text, g.title, g.target_minutes, exists (select 1 from checkins c where c.goal_id = g.id and c.day = $2::date) as ticked,
+    `select g.id::text, coalesce(g.line, g.id)::text as line, g.title, g.target_minutes, exists (select 1 from checkins c where c.goal_id = g.id and c.day = $2::date) as ticked,
        coalesce((select sum(seconds) / 60 from timed s where s.goal_id = g.id and s.day = $2::date), 0)::int as minutes,
        coalesce((select sum(added_minutes) from sessions s where s.goal_id = g.id and s.day = $2::date and s.added_minutes is not null), 0)::int as by_hand,
        coalesce((select minutes from (${LAST}) x), 0)::int as last

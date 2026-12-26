@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useOptimistic, useState } from "react";
+import { startTransition, useActionState, useOptimistic, useState, useTransition } from "react";
 import { startRound } from "./study-actions";
 import { addMinutes, tick, undoMinutes } from "./goal-actions";
 import { minutesText } from "@/lib/days";
@@ -7,6 +7,11 @@ import type { Item } from "@/lib/goals";
 
 export const Mark = ({ done }: { done: boolean }) => <svg className="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" />{done && <path d="M7 12.500l3.500 3.500L17.500 8.500" />}</svg>;
 
+// Asks once more in the same place. "drop" says false when it couldn't.
+export function Drop({ name, drop }: { name: string; drop: () => Promise<unknown> }) {
+  const [sure, ask] = useState(false), [failed, fail] = useState(false), [busy, go] = useTransition();
+  return <button type="button" className={sure ? "plain warn drop" : "plain drop"} disabled={busy} aria-label={sure ? `Yes, delete ${name}` : `Delete ${name}`} onBlur={() => ask(false)} onClick={() => (sure ? go(async () => { fail((await drop().catch(() => false)) === false); ask(false); }) : ask(true))}>{busy ? "Deleting…" : failed ? "Didn't work" : sure ? "Really?" : "Delete"}</button>;
+}
 // The same rounds and breaks as studying. One thing at a time, so the others wait while one is going.
 function StartTimer({ item, timer }: { item: Item; timer?: string }) { // timer: the goal it's going for, "" if none, and nothing at all for yesterday
   const [state, act, busy] = useActionState(startRound, undefined);
@@ -33,7 +38,7 @@ function TickRow({ item, day, timer }: { item: Item; day: string; timer?: string
   );
 }
 
-function StudyRow({ item, day, timer }: { item: Item; day: string; timer?: string }) {
+function StudyRow({ item, day, timer, children }: { item: Item; day: string; timer?: string; children?: React.ReactNode }) {
   const [state, act, busy] = useActionState(addMinutes, undefined);
   const target = item.target_minutes!, part = Math.min(1, item.minutes / target);
   return (
@@ -53,10 +58,12 @@ function StudyRow({ item, day, timer }: { item: Item; day: string; timer?: strin
       </div>
       {(item.by_hand > 0 || item.last > 0) && <div className="took">{item.by_hand > 0 && <small>{minutesText(item.by_hand)} added by hand</small>}<TakeOff item={item} day={day} /></div>}
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
+      {children}
     </li>
   );
 }
 
-export const DayList = ({ items, day, timer }: { items: Item[]; day: string; timer?: string }) => (
-  <ul className="day">{items.map((i) => (i.target_minutes ? <StudyRow key={i.id} item={i} day={day} timer={timer} /> : <TickRow key={i.id} item={i} day={day} timer={timer} />))}</ul>
+// "under" is what goes below a goal: a plan's topics.
+export const DayList = ({ items, day, timer, under }: { items: Item[]; day: string; timer?: string; under?: Record<string, React.ReactNode> }) => (
+  <ul className="day">{items.map((i) => (i.target_minutes ? <StudyRow key={i.id} item={i} day={day} timer={timer}>{under?.[i.line]}</StudyRow> : <TickRow key={i.id} item={i} day={day} timer={timer} />))}</ul>
 );

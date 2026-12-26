@@ -1,7 +1,7 @@
 // Fetches the paintings in app/art again from Wikimedia Commons: node dev/paintings.mjs [name...]
 import sharp from "sharp";
-const ids = { today: 59561617, week: 23841185, goals: 37742899, friends: 125330667, planner: 51133167, calendar: 180789290, cat: 57395623 };
-const frame = { calendar: [0.125, 0.16, 0.755, 0.69], cat: [0.022, 0.03, 0.95, 0.94] }; // photographed in its frame: left, top, width and height of the picture itself
+const ids = { today: 59561617, week: 23841185, goals: 37742899, friends: 125330667, planner: 51133167, calendar: 180789290, cat: 57395623, todo: 18870273, profile: 73795299 };
+const frame = { calendar: [0.125, 0.16, 0.755, 0.69], cat: [0.022, 0.03, 0.95, 0.94], todo: [0.08, 0.111, 0.845, 0.78] }; // photographed in its frame: left, top, width and height of the picture itself
 const h = { headers: { "user-agent": "study-site-art/1.0" } }, only = process.argv.slice(2);
 for (const [name, id] of Object.entries(ids)) {
   if (only.length && !only.includes(name)) continue;

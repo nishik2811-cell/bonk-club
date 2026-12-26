@@ -104,10 +104,10 @@ test("asked for a lecture tomorrow, whoever rewrites the plan knows which entry 
 test("a lecture added in the chat is weighed once, and goes into the plan with its share", async () => {
   const u = await draft({ minutes: 120 }), file = { name: "Normal forms", pages: 62, words: 4000, text: "1: 1NF | 30: BCNF" }; weights = { lectures: [{ n: 1, hours: 4, hard: 3 }] }; reply = { say: "It's long and hard, so it gets three days.", change: "" };
   const r = (await chat.startTalk(q, u, D(0), "", [file])) as { plan: string }; await chat.finishTalk(q, u, D(0), r.plan);
-  assert.match(asks[1], /- "Normal forms", 62 pages, hard, about 4 h \(new\)/); assert.match(asks[2], /- "Normal forms", .*3 entries\. What's on its pages: 1: 1NF \| 30: BCNF/); assert.match(asks[2], /Put these new lectures in: Normal forms/);
+  assert.match(asks[1], /1\. "Normal forms", 62 pages, hard, about 4 h \(new\)/); assert.match(asks[2], /- "Normal forms", .*3 entries\. What's on its pages: 1: 1NF \| 30: BCNF/); assert.match(asks[2], /Put these new lectures in: Normal forms/);
   const now = (await p.newPlan(q, u, D(0)))!; assert.deepEqual(now.lectures, [{ ...file, hours: 4, hard: 3, exam: null }]); assert.match((await chat.chatOf(q, now.id))[0].text, /^Add these to my plan\.\s+Lectures: Normal forms/);
   asks = []; await tell(u, D(0), "why so long?", { say: "It's dense." }); assert.equal(asks.length, 1); assert.doesNotMatch(asks[0], /\(new\)/);
-  assert.match(String(await chat.startTalk(q, u, D(0), "more", Array.from({ length: 20 }, (_, i) => ({ ...file, name: `L${i}` })))), /can have 20 lectures/);
+  assert.match(String(await chat.startTalk(q, u, D(0), "more", Array.from({ length: 40 }, (_, i) => ({ ...file, name: `L${i}` })))), /can have 40 lectures/);
 });
 test("for exams, a subject with more to learn gets more days", async () => {
   const u = await person(); for (const s of ["Maths", "Physics"]) await saveExam(q, u, D(0), null, { subject: s, day: D(12), at: null, feel: 2, parts: "", color: "orange" });
@@ -126,4 +126,37 @@ test("an exam in two days gives every subject time, the next one's last", async 
   const d = { goal: "Study for my exams", level: "", span: 3, days: 127, minutes: 240, exams: true }, r = (await ai.askForPlan(q, u, d, D(0))) as { id: string }; await ai.draftPlan(q, r.id, d, D(0), await ai.examsAhead(q, u, D(0)));
   let now = (await p.newPlan(q, u, D(0)))!; const by = async () => (await p.topicsOf(q, now.id)).map((t) => t.exam![0]).join(""); assert.equal(now.count, 3 * (now.daily / now.base)); assert.match(await by(), /M.*P+$/); assert.ok(now.due[0].n <= 2 * (now.daily / now.base));
   await p.usePlan(q, u, D(0), "me"); now = (await p.activePlan(q, u, D(0)))!; assert.deepEqual([now.count, now.ends_on, p.pace(now, D(0)).fits], [3 * (now.daily / now.base), D(2), true]); assert.match(await by(), /M.*P+$/);
+});
+test("across 4 days means all four, and the lectures take less time a day", async () => {
+  weights = { lectures: [{ n: 1, hard: 2, hours: 10 }] };
+  const u = await draft({ span: 4, days: 64, minutes: 0, lectures: [{ name: "L27", pages: 60, words: 900, text: "1: Keys" }] }), was = (await p.newPlan(q, u, D(0)))!; // it's Monday, and only Sunday was ticked
+  const { now } = await tell(u, D(0), "across 4 days", { say: "Okay.", change: "Spread it over all four days.", length: "4 days" });
+  assert.equal(now.days, 127); assert.ok(now.minutes < was.minutes && now.minutes >= 60, `${was.minutes} → ${now.minutes}`); assert.ok(now.count * now.base >= 4 * 0.75 * now.minutes);
+  assert.equal((await tell(u, D(0), "only two of them", { say: "Okay.", change: "", length: "4 days", days: ["Mon", "Tue"] })).now.days, 3);
+  assert.equal((await tell(u, D(2), "four days", { say: "Okay.", change: "Use four days.", length: null, days: ["Sun", "Mon", "Tue", "Wed"] })).now.days, 127, "as many days as it's long means all of them");
+  const v = await draft({ span: 4, days: 64, minutes: 0 }), say = { say: "Okay, four Sundays.", change: "Spread it out.", length: null, days: ["Sun"] };
+  assert.equal((await tell(v, D(0), "make it easier", say)).now.days, 64); assert.equal((await tell(v, D(0), "i want it across 4 days", say)).now.days, 127, "whatever the answer says");
+});
+test("a ticked topic counts as done, only for its owner, and keeps its tick when the plan changes", async () => {
+  const u = await draft(), other = await person(), at = async () => (await p.activePlan(q, u, D(1)))!; await p.usePlan(q, u, D(0), "friends"); const { id, base } = (await p.activePlan(q, u, D(0)))!;
+  await p.tickTopic(q, other, D(0), id, 1, true); assert.equal((await at()).now, 0);
+  await p.tickTopic(q, u, D(0), id, 3, true); assert.equal((await at()).now, 0, "one out of order is ticked, but the first ones are still to do");
+  await p.tickTopic(q, u, D(0), id, 1, true); await p.tickTopic(q, u, D(0), id, 1, true); assert.equal((await at()).now, base); assert.equal((await at()).before, base); assert.equal((await p.activePlan(q, u, D(0)))!.before, 0, "today's ticks don't make today shorter");
+  assert.deepEqual((await p.topicsOf(q, id)).map((t) => t.done).slice(0, 4), [true, false, true, false]);
+  const all = await p.topicsOf(q, id); await p.saveDays(q, id, 1, [all[2], all[1]].map((t, i) => ({ n: i + 2, topic: t.topic, task: "x", sources: [] })), null);
+  assert.deepEqual((await p.topicsOf(q, id)).map((t) => [t.topic, t.done]), [[all[0].topic, true], [all[2].topic, true], [all[1].topic, false]]);
+  await p.tickTopic(q, u, D(0), id, 1, false); assert.equal((await at()).now, 0);
+});
+test("a deleted topic goes, the ones after it move up with their ticks, and the last one stays", async () => {
+  const u = await draft(), other = await person(); await p.usePlan(q, u, D(0), "friends"); const { id } = (await p.activePlan(q, u, D(0)))!, names = async () => (await p.topicsOf(q, id)).map((t) => [t.topic, t.done]), was = await names();
+  await p.tickTopic(q, u, D(0), id, 4, true); assert.equal(await p.dropTopic(q, other, D(0), id, 2), false); assert.equal(await p.dropTopic(q, u, D(0), id, 99), false);
+  assert.equal(await p.dropTopic(q, u, D(0), id, 2), true); const now = await names(); assert.equal(now.length, was.length - 1); assert.deepEqual(now.slice(0, 4), [was[0], was[2], [was[3][0], true], was[4]]);
+  assert.equal(await p.dropTopic(q, u, D(0), id, now.length), true); assert.deepEqual((await names()).at(-1), was.at(-2));
+  while ((await names()).length > 1) await p.dropTopic(q, u, D(0), id, 1); assert.equal(await p.dropTopic(q, u, D(0), id, 1), false);
+});
+test("when nothing says which lecture comes first it asks in the chat, and goes by the answer", async () => {
+  weights = { lectures: [{ n: 1, hard: 2, hours: 2 }, { n: 2, hard: 2, hours: 2 }] }; const l = (name: string, at?: number) => ({ name, pages: 20, words: 900, text: "1: x", ...(at ? { at } : {}) });
+  const u = await draft({ lectures: [l("Joins"), l("Algebra")] }), plan = (await p.newPlan(q, u, D(0)))!; assert.match((await chat.chatOf(q, plan.id)).at(-1)!.text, /Joins, then Algebra\. Is that right/);
+  const { now } = await tell(u, D(0), "algebra first", { say: "Okay.", change: "", order: [2, 1] }); assert.deepEqual(now.lectures.map((x) => [x.name, x.place]), [["Algebra", 1], ["Joins", 2]]); assert.match(asks.at(-1)!, /this order: Algebra, Joins/);
+  const v = await draft({ lectures: [l("Joins", 9), l("Algebra", 5)] }); assert.deepEqual(await chat.chatOf(q, (await p.newPlan(q, v, D(0)))!.id), [], "with upload days there's nothing to ask");
 });

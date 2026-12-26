@@ -1,6 +1,7 @@
 // A stand-in for Google's sign-in, Google Classroom, the web search and the AI, for trying the site without real accounts. Never used by the real site.
 import { createServer } from "node:http";
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"), notes = new Map();
+// One page has a title in Hindi that came out broken, as some PDFs do.
 // Open localhost:4999/say?no=blocked (or off) to have Classroom refuse, and /say to let it work again.
 let no = "";
 const NO = { blocked: { message: "@ClassroomApiDisabled The user is not permitted to access the Classroom API.", status: "PERMISSION_DENIED" }, off: { message: "Google Classroom API has not been used in project 1 before or it is disabled.", status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } };
@@ -27,7 +28,7 @@ createServer((req, res) => {
     if (/courseWorkMaterials|announcements/.test(u.pathname)) return json({});
     if (u.pathname === "/v1/courses/1/courseWork") return json({ courseWork: [{ id: "a", title: "Assignment 4: balanced trees", alternateLink: "https://classroom.google.com/c/1/a/a", ...at(1) }, { id: "b", title: "Already handed in", ...at(2) }, { id: "c", title: "Quiz 2 on hashing", alternateLink: "https://classroom.google.com/c/1/a/c", ...at(-2) }] });
     if (u.pathname === "/v1/courses/2/courseWork") return json({ courseWork: [{ id: "d", title: "Lab report: diffraction", alternateLink: "https://classroom.google.com/c/2/a/d", ...at(6) }, { id: "e", title: "No due date" }] });
-    if (u.pathname === "/search") return json({ results: ["Syllabus and exam pattern", "A free course with exercises", "Past papers with answers"].map((title, i) => ({ title, url: `https://example.com/${i + 1}`, content: title })) });
+    if (u.pathname === "/search") return json({ results: ["Syllabus and exam pattern", "A free course with exercises", "दिल्लीदिश्िदिद्यालय"].map((title, i) => ({ title, url: `https://example.com/${i + 1}`, content: title })) });
     if (u.pathname === "/v1/chat/completions") {
       const asked = JSON.parse(body).messages[1].content;
       if (Array.isArray(asked)) { // a photo of a timetable

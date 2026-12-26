@@ -1,26 +1,28 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { dropDraft, giveRoom, makePlan, stopPlan, talk, usePlan } from "../plan-actions";
+import { dropDraft, dropTopic, giveRoom, makePlan, stopPlan, talk, tickTopic, usePlan } from "../plan-actions";
 import { SeesField } from "../sees";
 import { LectureBox, useLectures } from "./lectures";
+import { Drop, Mark } from "../day-list";
 import { shortDay } from "./parts";
 import { EVERY_DAY, minutesText, WEEKDAYS } from "@/lib/days";
+import type { Lecture } from "@/lib/lectures";
 import type { Said } from "@/lib/plan-chat";
 
 export type Start = { goal: string; level?: string; span: number; days?: number; minutes?: number };
 export function PlanForm({ start }: { start?: Start }) {
-  const files = useLectures("plan"), [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY, span = start?.span ?? 28, inDays = span % 7 > 0 && span < 60;
+  const files = useLectures("plan"), [state, act, busy] = useActionState(makePlan, undefined), minutes = start?.minutes || undefined, days = start?.days ?? EVERY_DAY, span = start?.span ?? 28, inDays = span % 7 > 0 && span < 60, [few, setFew] = useState(span < 7);
   return (
-    <form className="goal-form" data-lectures="plan" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
+    <form className="goal-form" data-lectures="plan" onInput={(e) => { const f = new FormData(e.currentTarget); setFew(f.get("unit") === "days" && Number(f.get("long")) < 7); }} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
       <label><span>What do you want to get done?</span><input name="goal" required minLength={3} maxLength={200} defaultValue={start?.goal} placeholder="Finals in physics, chemistry and maths" autoComplete="off" /></label>
       <label><span>Where are you now? (optional)</span><input name="level" maxLength={200} defaultValue={start?.level} placeholder="Halfway through the physics book" autoComplete="off" /></label>
       <LectureBox files={files} />
-      <fieldset><legend>How long do you have?</legend><div className="length"><input name="long" type="number" inputMode="numeric" required min={1} max={366} defaultValue={inDays ? span : Math.min(52, Math.ceil(span / 7))} aria-label="How long" /><select name="unit" aria-label="Days, weeks or months" defaultValue={inDays ? "days" : "weeks"}><option>days</option><option>weeks</option><option>months</option></select></div><small>Only a day or two left? That works too: each day gets a few short sittings.</small></fieldset>
+      <fieldset><legend>How long do you have?</legend><div className="length"><input name="long" type="number" inputMode="numeric" required min={1} max={366} defaultValue={inDays ? span : Math.min(52, Math.ceil(span / 7))} aria-label="How long" /><select name="unit" aria-label="Days, weeks or months" defaultValue={inDays ? "days" : "weeks"}><option>days</option><option>weeks</option><option>months</option></select></div><small>{few ? "You'll study on every one of them, in a few short sittings." : "Only a day or two left? That works too: each day gets a few short sittings."}</small></fieldset>
       <fieldset><legend>The most time you have in a day (optional)</legend><div className="length">
         <label><input name="hours" type="number" inputMode="numeric" min={0} max={16} defaultValue={minutes && Math.floor(minutes / 60)} /><span>hours</span></label>
         <label><input name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes && minutes % 60} /><span>minutes</span></label></div><small>Leave it empty and the planner tells you how long to study each day.</small></fieldset>
-      <fieldset><legend>Which days?</legend><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="day" value={i} defaultChecked={Boolean(days & (1 << i))} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>
+      <fieldset hidden={few}><legend>Which days?</legend><div className="choices days">{WEEKDAYS.map((d, i) => <label key={d}><input type="checkbox" name="day" value={i} defaultChecked={Boolean(days & (1 << i))} aria-label={d} /><span aria-hidden="true">{d.slice(0, 3)}</span></label>)}</div></fieldset>
       <small>What you type goes to a search service and an AI, so leave out names and anything private.</small>
       {state?.error && <p className="problem" role="alert">{state.error}</p>}
       <button type="submit" disabled={busy || files.reading}>{busy ? "Starting…" : "Research and write my plan"}</button>
@@ -34,14 +36,15 @@ export function Waiting({ children }: { children: React.ReactNode }) {
   return <div className="writing" role="status"><i aria-hidden="true" />{children}</div>;
 }
 // Tell the planner what to change. "first" is what it says before anything has been said.
-export function Chat({ plan, first, said, busy, hint }: { plan: string; first: string; said: Said[]; busy: boolean; hint: string }) {
+export function Chat({ plan, first, said, busy, hint, had }: { had: string[]; plan: string; first: string; said: Said[]; busy: boolean; hint: string }) {
   const [state, act, sending] = useActionState(talk, undefined), [all, add] = useOptimistic(said, (now, text: string) => [...now, { mine: true, text }]), [typed, type] = useState("");
-  const files = useLectures("chat"), ready = !(busy || sending) && !files.reading && Boolean(typed.trim() || files.list.length);
+  const sent = useRef<{ text: string; list: Lecture[] }>(undefined), files = useLectures("chat", undefined, had), ready = !(busy || sending) && !files.reading && Boolean(typed.trim() || files.list.length);
   const log = useRef<HTMLDivElement>(null), router = useRouter(), thinking = busy || sending, lost = !thinking && said.at(-1)?.mine;
   useEffect(() => { if (!busy) return; const t = setInterval(() => router.refresh(), 2000); return () => clearInterval(t); }, [busy]);
   useEffect(() => { log.current!.scrollTop = log.current!.scrollHeight; }, [all.length, thinking]);
-  useEffect(() => { if (state?.saved) { type(""); files.clear(); } }, [state]);
-  const send = () => { if (!ready) return; const f = new FormData(); f.set("plan", plan); f.set("text", typed); f.set("lectures", JSON.stringify(files.list)); startTransition(() => { add(typed.trim() || "Add these to my plan."); act(f); }); };
+  // The box empties at once. If it didn't go through, what they typed comes back.
+  useEffect(() => { const was = sent.current; if (state?.error && was) { type((now) => now || was.text); files.put(was.list); } }, [state]);
+  const send = () => { if (!ready) return; const f = new FormData(); f.set("plan", plan); f.set("text", typed); f.set("lectures", JSON.stringify(files.list)); sent.current = { text: typed, list: files.list }; type(""); files.put([]); startTransition(() => { add(typed.trim() || "Add these to my plan."); act(f); }); };
   return (
     <section className="chat">
       <div className="said" role="log" aria-label="Chat with the planner" tabIndex={0} ref={log}>
@@ -87,6 +90,12 @@ export function Choose({ plan, most, minutes, ends_on, topics, over, exams }: { 
 export function TakeIn({ plan, exams }: { plan: string; exams: string }) {
   const [busy, go] = useTransition();
   return <section className="choose"><p><b>{exams} {exams.includes(" and ") ? "aren't" : "isn't"} in this plan yet.</b> The days left can be shared out again to make room. What you&apos;ve done stays.</p><button type="button" disabled={busy} onClick={() => go(() => giveRoom(plan, "topics"))}>Work it in</button></section>;
+}
+export const DropTopic = ({ plan, n, name }: { plan: string; n: number; name: string }) => <Drop name={name} drop={() => dropTopic(plan, n)} />;
+// The box beside a topic. "timed" is one the timer already finished, which can't be undone here.
+export function Tick({ plan, n, name, done, timed }: { plan: string; n: number; name: string; done: boolean; timed: boolean }) {
+  const [on, show] = useOptimistic(done), [problem, say] = useState(false), full = on || timed;
+  return <span className={full ? "tick done" : "tick"}><button type="button" className="row" role="checkbox" aria-checked={full} aria-label={name} disabled={timed && !done} data-cursor={full ? "UNDO" : "TICK IT OFF"} onClick={() => startTransition(async () => { show(!on); say(!(await tickTopic(plan, n, !on).then(() => true, () => false))); })}><Mark done={full} /></button>{problem && <small className="warn" role="alert">Didn&apos;t save</small>}</span>;
 }
 // Two ways in: around exam dates, or for anything else.
 export function Ways({ exams, other, first }: { exams: React.ReactNode; other: React.ReactNode; first: "exams" | "other" }) {

@@ -18,7 +18,7 @@ export const keep = (k: DriveKey) => { key = k; };
 export const signedIn = () => Boolean(key && key.until > Date.now());
 const pick = ({ client, key }: NonNullable<DriveKeys>, access: string, only?: string[]) => new Promise<{ id: string; resourceKey?: string }[]>((ok) => {
   const p = g().picker, view = (mine?: boolean) => { const v = new p.DocsView(p.ViewId.DOCS).setMimeTypes([PDF, PPTX, PPT, SLIDES, DOC].join(",")).setMode(p.DocsViewMode.LIST); return mine === undefined ? v : v.setOwnedByMe(mine).setLabel("Shared with me"); };
-  const build = new p.PickerBuilder().setAppId(client.split("-")[0]).setDeveloperKey(key).setOAuthToken(access).setOrigin(location.origin).setTitle(only ? (only.length > 1 ? "Click all of these, then Select" : "Click it, then Select") : "Pick your lectures") // the app's number is the start of its client id
+  const build = new p.PickerBuilder().setAppId(client.split("-")[0]).setDeveloperKey(key).setOAuthToken(access).setOrigin(location.origin).setTitle(only ? "Pick these, then Select" : "Pick your lectures").setSize(1051, 650) // the app's number is the start of its client id
     .enableFeature(p.Feature.MULTISELECT_ENABLED).setMaxItems(MOST_LECTURES)
     .setCallback((r: any) => { if (r.action === p.Action.PICKED) ok(r.docs ?? []); else if (r.action === p.Action.CANCEL) ok([]); });
   (only ? build.addView(new p.DocsView(p.ViewId.DOCS).setFileIds(only.join(",")).setMode(p.DocsViewMode.LIST)) : build.addView(view()).addView(view(false))).build().setVisible(true);
@@ -29,7 +29,7 @@ export async function openFile(doc: { id: string; resourceKey?: string }, access
   const at = API + encodeURIComponent(doc.id), headers: Record<string, string> = { Authorization: `Bearer ${access}`, ...(doc.resourceKey ? { "X-Goog-Drive-Resource-Keys": `${doc.id}/${doc.resourceKey}` } : {}) };
   let name = "That file";
   try {
-    const about = await fetch(`${at}?fields=name,mimeType,size,capabilities/canDownload&supportsAllDrives=true`, { headers });
+    const about = await fetch(`${at}?fields=name,mimeType,size,createdTime,capabilities/canDownload&supportsAllDrives=true`, { headers });
     if (!about.ok) { console.error("Drive answered", about.status); return "Google wouldn't open one of those files. Download it and add it here instead."; }
     const f = await about.json(), own = f.mimeType === SLIDES || f.mimeType === DOC; name = String(f.name);
     if (f.capabilities?.canDownload === false) return `Whoever shared ${name} has turned off downloading, so it can't be read here.`;
@@ -37,13 +37,20 @@ export async function openFile(doc: { id: string; resourceKey?: string }, access
     const r = await fetch(own ? `${at}/export?mimeType=${encodeURIComponent(PDF)}` : `${at}?alt=media&supportsAllDrives=true`, { headers });
     if (!r.ok) { console.error("Drive answered", r.status); return `Google wouldn't open ${name}. Download it and add it here instead.`; }
     const end = f.mimeType === PPTX ? ".pptx" : f.mimeType === PPT ? ".ppt" : ".pdf";
-    return new File([await r.blob()], name.toLowerCase().endsWith(end) ? name : name + end);
+    return new File([await r.blob()], name.toLowerCase().endsWith(end) ? name : name + end, { lastModified: Date.parse(f.createdTime) || 0 }); // when it was uploaded
   } catch { return `${name} didn't arrive. Check your internet and try again.`; }
 }
-// Opens Google's list and brings back what was picked, one at a time. Says how many that was. "only" shows just those files: Google still wants them clicked there.
-export async function fromDrive(keys: NonNullable<DriveKeys>, start: (count: number) => void, each: (file: File | string) => Promise<void>, only?: string[]): Promise<number> {
-  await getReady();
-  const access = key!.value, docs = await pick(keys, access, only); start(docs.length);
+// Files picked in Google's list once stay open to the site, so those don't have to be picked again.
+export async function allowed(ids: string[], access: string): Promise<string[]> {
+  const ok = await Promise.all(ids.map((id) => fetch(`${API}${encodeURIComponent(id)}?fields=id&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${access}` } }).then((r) => r.ok, () => false)));
+  return ids.filter((_, i) => ok[i]);
+}
+// Opens Google's list and brings back what was picked, one at a time. Says which those were. "only" shows just those files: Google still wants them clicked there.
+export async function fromDrive(keys: NonNullable<DriveKeys>, start: (count: number) => void, each: (file: File | string) => Promise<void>, only: string[], listing: (on: boolean) => void): Promise<string[]> {
+  const access = key!.value, had = await allowed(only, access), rest = only.filter((id) => !had.includes(id));
+  let docs: { id: string; resourceKey?: string }[] = had.map((id) => ({ id }));
+  if (rest.length || !only.length) { await getReady(); listing(true); docs = [...docs, ...(await pick(keys, access, rest.length ? rest : undefined).finally(() => listing(false)))]; }
+  start(docs.length);
   for (const d of docs) await each(await openFile(d, access));
-  return docs.length;
+  return docs.map((d) => d.id);
 }

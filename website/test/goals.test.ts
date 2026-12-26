@@ -102,7 +102,7 @@ test("study is done when the minutes reach the target", async () => {
   await g.addMinutes(q, u, FRI, FRI, id, 90);
   assert.equal((await g.dayItems(q, u, FRI))[0].done, false);
   await g.addMinutes(q, u, FRI, FRI, id, 30);
-  assert.deepEqual((await g.dayItems(q, u, FRI))[0], { id, title: "Study", target_minutes: 120, minutes: 120, by_hand: 120, last: 30, done: true });
+  assert.deepEqual((await g.dayItems(q, u, FRI))[0], { id, line: id, title: "Study", target_minutes: 120, minutes: 120, by_hand: 120, last: 30, done: true });
   await g.undoMinutes(q, u, FRI, FRI, id);
   assert.equal((await g.dayItems(q, u, FRI))[0].minutes, 90);
   assert.equal(await g.addMinutes(q, u, FRI, FRI, id, 5000), false);

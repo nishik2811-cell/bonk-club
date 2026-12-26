@@ -41,6 +41,7 @@ export async function removeExam(q: Query, me: string, today: string, id: string
 // Every time a repeating one comes up from $2 to $3.
 const TIMES = `select t.id::text, t.title, d::date::text as day, exists (select 1 from todo_ticks k where k.todo_id = t.id and k.day = d::date) as done, t.color, t.days
   from todos t cross join generate_series(greatest(t.day, $2::date)::timestamp, least(t.until, $3::date)::timestamp, '1 day') d where t.user_id = $1 and not exists (select 1 from todo_ticks k where k.todo_id = t.id and k.day = d::date and k.skipped) and t.days & (1 << (extract(isodow from d)::int - 1)) > 0`;
+export const repeatsOf = (q: Query, me: string, from: string, to: string) => q<Todo>(`${TIMES} order by d, t.id`, [me, from, to]);
 // What's still to do and what was ticked off today. With a day, also everything on that day, done or not.
 export async function todosOf(q: Query, me: string, today: string, day?: string) {
   const [once, again] = await Promise.all([q<Todo>("select id::text, title, day::text, done_on is not null as done, color, days from todos where user_id = $1 and days = 0 and (done_on is null or done_on = $2::date or day = $3::date) order by day nulls last, id", [me, today, day ?? null]), q<Todo>(`${TIMES} order by t.id`, [me, day ?? today, day ?? today])]);
@@ -74,7 +75,7 @@ const FEELS = { 1: "Easy", 2: "Okay", 3: "Hard" };
 export async function entriesOf(q: Query, me: string, zone: string, today: string, from: string, to: string): Promise<Entry[]> {
   const [exams, todos, again, homework, aims, plans] = await Promise.all([examsOf(q, me, from),
     q<Todo>("select id::text, title, day::text, done_on is not null as done, color, days from todos where user_id = $1 and days = 0 and day between $2::date and $3::date order by id", [me, from, to]),
-    q<Todo>(`${TIMES} order by d, t.id`, [me, from, to]),
+    repeatsOf(q, me, from, to),
     homeworkOf(q, me), aimsOf(q, me, me), activePlans(q, me, today)]);
   const time = (t: number) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(t), topics = await Promise.all(plans.map((p) => topicsOf(q, p.id)));
   const all: Entry[] = [
@@ -82,7 +83,7 @@ export async function entriesOf(q: Query, me: string, zone: string, today: strin
     ...homework.map((h) => ({ day: dayFor(zone, new Date(h.due)), kind: "homework" as const, id: h.id, title: h.title, note: `${h.course} · ${time(h.due)}`, link: h.link })),
     ...[...again, ...todos].map((t) => ({ day: t.day!, kind: "todo" as const, id: t.id, title: t.title, note: t.days ? `To do · ${daysText(t.days)}` : "", color: t.color, done: t.done, repeats: t.days > 0 })),
     ...aims.filter((a) => !a.done).map((a) => ({ day: a.ends_on, kind: "aim" as const, id: a.id, title: a.title, note: "Long-term goal", link: "/goals" })),
-    ...plans.flatMap((plan, n) => place(plan, today).flatMap((p) => (p.day ? [{ day: p.day, kind: "plan" as const, id: `${plan.id}-${p.i}`, title: named(topics[n][p.i]), note: plans.length > 1 ? `Plan: ${plan.goal}` : "From your plan", color: exams.find((e) => e.subject === topics[n][p.i].exam)?.color, link: `/planner?plan=${plan.id}` }] : []))),
+    ...plans.flatMap((plan, n) => place(plan, today).flatMap((p) => (p.day ? [{ day: p.day, kind: "plan" as const, id: `${plan.id}-${p.i}`, title: named(topics[n][p.i]), note: plans.length > 1 ? `Plan: ${plan.goal}` : "From your plan", color: exams.find((e) => e.subject === topics[n][p.i].exam)?.color, done: topics[n][p.i].done, link: `/planner?plan=${plan.id}` }] : []))),
   ];
   return all.filter((e) => e.day >= from && e.day <= to).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)); // sorting keeps the order above within a day
 }

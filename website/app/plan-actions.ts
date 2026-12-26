@@ -20,7 +20,8 @@ const fresh = () => revalidatePath("/", "layout");
 export async function makePlan(_: GoalState, f: FormData): Promise<GoalState> {
   const p = await who();
   if (!ai.aiReady()) return { error: "The planner isn't switched on yet." };
-  const d = plan.cleanPlan({ goal: text(f, "goal"), level: text(f, "level"), span: Number(text(f, "long")) * ({ days: 1, weeks: 7, months: 30 }[text(f, "unit")] ?? 7), days: f.getAll("day").map(Number), minutes: Number(text(f, "hours") || 0) * 60 + Number(text(f, "minutes") || 0) }, p.today);
+  const span = Number(text(f, "long")) * ({ days: 1, weeks: 7, months: 30 }[text(f, "unit")] ?? 7);
+  const d = plan.cleanPlan({ goal: text(f, "goal"), level: text(f, "level"), span, days: span < 7 ? [0, 1, 2, 3, 4, 5, 6] : f.getAll("day").map(Number), minutes: Number(text(f, "hours") || 0) * 60 + Number(text(f, "minutes") || 0) }, p.today);
   if (typeof d === "string") return { error: d };
   d.lectures = cleanLectures(text(f, "lectures"));
   const made = await ai.askForPlan(query, p.id, d, p.today);
@@ -45,6 +46,8 @@ export async function talk(_: GoalState, f: FormData): Promise<GoalState> {
 }
 export async function dropDraft() { const p = await who(); await plan.dropDraft(query, p.id); fresh(); redirect("/planner"); }
 export async function stopPlan(id: string) { const p = await who(); await plan.stopPlan(query, p.id, p.today, idOf(id)); fresh(); redirect("/planner"); }
+export async function tickTopic(id: string, n: number, done: boolean) { const p = await who(); await plan.tickTopic(query, p.id, p.today, idOf(id), Number.isInteger(n) ? n : 0, done === true); fresh(); }
+export async function dropTopic(id: string, n: number) { const p = await who(), ok = await plan.dropTopic(query, p.id, p.today, idOf(id), Number.isInteger(n) ? n : 0); fresh(); return ok; }
 export async function giveRoom(plan_: string, how: "time" | "date" | "topics") {
   const p = await who(), id = idOf(plan_);
   if (how === "topics") { if (ai.aiReady() && (await ai.startTrim(query, p.id, p.today, id))) after(() => ai.trimPlan(query, p.id, p.today, id)); }

@@ -9,7 +9,7 @@ import type { Sees } from "./sees.ts";
 import { MAIL } from "./site.ts";
 
 export type Source = { title: string; url: string };
-export type Topic = { topic: string; task: string; sources: Source[]; exam?: string | null };
+export type Topic = { topic: string; task: string; sources: Source[]; exam?: string | null; done?: boolean };
 export type Plan = {
   id: string; goal: string; level: string; span: number; days: number; minutes: number; base: number; daily: number;
   state: "working" | "draft" | "failed" | "active"; problem: string | null; note: string | null; sources: Source[];
@@ -97,6 +97,18 @@ export function place(p: Pace & Pick<Plan, "now">, today: string): Placed[] {
     return { i, state: day ? "later" : "nofit", day: day === today && on ? days[1] ?? null : day };
   });
 }
+export async function tickTopic(q: Query, me: string, today: string, plan: string, n: number, done: boolean) {
+  await q("update plan_days d set done_on = case when $4 then $5::date end from plans p where p.id = d.plan_id and p.user_id = $1 and p.state = 'active' and p.id = $2 and d.n = $3 and (d.done_on is not null) <> $4", [me, plan, n, done, today]);
+}
+// The ones after it move up a place. The last one stays: without topics there's no plan.
+export async function dropTopic(q: Query, me: string, today: string, plan: string, n: number) {
+  const p = await activePlan(q, me, today, plan);
+  if (!p || p.trimming || p.count < 2 || n < 1 || n > p.count) return false;
+  await q("with gone as (delete from plan_days where plan_id = $1 and n = $3) update plan_days d set topic = s.topic, task = s.task, sources = s.sources, exam_id = s.exam_id, done_on = s.done_on from plan_days s where d.plan_id = $1 and s.plan_id = $1 and s.n = d.n + 1 and d.n >= $2", [p.id, n, p.count]);
+  const now = await activePlan(q, me, today, p.id);
+  if (now) await settleOne(q, me, today, now);
+  return true;
+}
 export const nowOn = (p: Pick<Plan, "now" | "base" | "count">) => Math.min(p.count - 1, Math.floor((p.now + SLACK) / p.base));
 
 const SELECT = `select p.id::text, p.goal, p.level, coalesce(p.span, p.weeks * 7) as span, p.days, p.minutes, p.base_minutes as base, coalesce(p.daily_minutes, p.base_minutes) as daily, p.note, p.sources, p.lectures, p.goal_id::text, p.starts_on::text, p.ends_on::text, p.trims, p.exams,
@@ -104,13 +116,14 @@ const SELECT = `select p.id::text, p.goal, p.level, coalesce(p.span, p.weeks * 7
     case when p.state = 'working' and p.created_at < now() - interval '6 minutes' then 'failed' else p.state end as state,
     case when p.state = 'working' and p.created_at < now() - interval '6 minutes' then 'It took too long. Try again.' else p.problem end as problem,
     coalesce(p.eased_on = $2::date, false) as eased, coalesce(p.trimming_at > now() - interval '6 minutes', false) as trimming,
-    (select count(*) from plan_days d where d.plan_id = p.id)::int as count, t.before::int, t.now::int
-  from plans p, lateral (select coalesce(sum(s.seconds) filter (where s.day < $2::date), 0) / 60 as before, coalesce(sum(s.seconds), 0) / 60 as now
+    (select count(*) from plan_days d where d.plan_id = p.id)::int as count, greatest(t.before, p.base_minutes * k.before)::int as before, greatest(t.now, p.base_minutes * k.now)::int as now
+  from plans p, lateral (select coalesce(min(n) filter (where done_on is null), max(n) + 1, 1) - 1 as now, coalesce(min(n) filter (where done_on is null or done_on >= $2::date), max(n) + 1, 1) - 1 as before from plan_days where plan_id = p.id) k, -- topics ticked off from the start count like the time they'd take
+    lateral (select coalesce(sum(s.seconds) filter (where s.day < $2::date), 0) / 60 as before, coalesce(sum(s.seconds), 0) / 60 as now
     from goals g join studied s on s.goal_id = g.id where coalesce(g.line, g.id) = p.goal_id and s.day >= p.starts_on) t`;
 export const activePlans = (q: Query, me: string, today: string) => q<Plan>(`${SELECT} where p.user_id = $1 and p.state = 'active' order by p.ends_on, p.id`, [me, today]);
 export const activePlan = async (q: Query, me: string, today: string, id?: string): Promise<Plan | undefined> => (await activePlans(q, me, today)).find((p) => !id || p.id === id);
 export const newPlan = async (q: Query, me: string, today: string): Promise<Plan | undefined> => (await q<Plan>(`${SELECT} where p.user_id = $1 and p.state in ('working', 'draft', 'failed')`, [me, today]))[0];
-export const topicsOf = (q: Query, plan: string) => q<Topic>("select d.topic, d.task, d.sources, e.subject as exam from plan_days d left join exams e on e.id = d.exam_id where d.plan_id = $1 order by d.n", [plan]);
+export const topicsOf = (q: Query, plan: string) => q<Topic>("select d.topic, d.task, d.sources, e.subject as exam, d.done_on is not null as done from plan_days d left join exams e on e.id = d.exam_id where d.plan_id = $1 order by d.n", [plan]);
 
 // Which exam to study for on each day. It fills the days from the last one back: only an exam that's still to come can have a
 // day, and the one furthest behind its share gets it. So the day before an exam is that subject's, and hard ones get more.
@@ -141,11 +154,11 @@ async function reorder(q: Query, me: string, today: string, p: Plan) {
   if (now) await settleOne(q, me, today, now);
 }
 type Day = Omit<Topic, "exam"> & { n: number; exam_id?: string | null };
-// Replaces everything after the first "kept" topics.
+// Replaces everything after the first "kept" topics. One that keeps its name keeps its tick.
 export const saveDays = (q: Query, plan: string, kept: number, days: Day[], ends_on: string | null) => q(
   `with p as (update plans set ends_on = coalesce($4::date, ends_on) where id = $1), gone as (delete from plan_days where plan_id = $1 and n > $3::int + json_array_length($2::text::json))
-   insert into plan_days (plan_id, n, topic, task, sources, exam_id) select $1::bigint, d.* from json_to_recordset($2::text::json) as d(n int, topic text, task text, sources jsonb, exam_id bigint)
-   on conflict (plan_id, n) do update set topic = excluded.topic, task = excluded.task, sources = excluded.sources, exam_id = excluded.exam_id`, [plan, JSON.stringify(days), kept, ends_on]);
+   insert into plan_days (plan_id, n, topic, task, sources, exam_id, done_on) select $1::bigint, d.*, (select max(o.done_on) from plan_days o where o.plan_id = $1 and lower(o.topic) = lower(d.topic) having count(*) = 1) from json_to_recordset($2::text::json) as d(n int, topic text, task text, sources jsonb, exam_id bigint)
+   on conflict (plan_id, n) do update set topic = excluded.topic, task = excluded.task, sources = excluded.sources, exam_id = excluded.exam_id, done_on = excluded.done_on`, [plan, JSON.stringify(days), kept, ends_on]);
 
 // Brings each plan's goal in line with where they are. It works from totals, so running it again changes nothing.
 export async function settle(q: Query, me: string, today: string) { for (const p of await activePlans(q, me, today)) await settleOne(q, me, today, p); }

@@ -58,6 +58,7 @@ export function Scroll({ says, children }: { says: Record<Place, string>; childr
   const press = (i: number) => {
     if (i !== middle) return track.current?.children[i]?.scrollIntoView({ block: "center", behavior: "smooth" });
     opening.current = true;
+    router.prefetch(places[i][1].href, { kind: "full" }); // while the picture opens
     setTimeout(() => router.push(places[i][1].href), 520); // the page takes over as the picture fills the panel
   };
 

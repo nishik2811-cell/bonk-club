@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useOptimistic, useRef, useState } from "react";
 import { addStep, reachAim, removeAim, removeStep, saveAim, tickStep } from "../aim-actions";
+import { Drop, Mark } from "../day-list";
 import { SeesField, seenBy } from "../sees";
 import { addDays, minutesText } from "@/lib/days";
 import { partOf, type Aim, type Step } from "@/lib/aims";
@@ -57,12 +58,16 @@ function StepRow({ step }: { step: Step }) {
     <li className={done ? "done" : undefined}>
       <button type="button" className="row" role="checkbox" aria-checked={done} onClick={() => startTransition(async () => { show(!done); await tickStep(step.id, !done); })}>
         <svg className="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" />{done && <path d="M7 12.500l3.500 3.500L17.500 8.500" />}</svg><span>{step.title}</span></button>
-      <button type="button" className="plain" aria-label={`Remove ${step.title}`} onClick={() => startTransition(() => removeStep(step.id))}>Remove</button>
+      <button type="button" className="plain" aria-label={`Delete ${step.title}`} onClick={() => startTransition(() => removeStep(step.id))}>Delete</button>
     </li>
   );
 }
+function AddStep({ aim }: { aim: Aim }) {
+  const form = useRef<HTMLFormElement>(null);
+  return <form ref={form} className="by-hand" action={async (f) => { form.current?.reset(); await addStep(f); }}><input type="hidden" name="id" value={aim.id} /><label><span className="sr">Next step for {aim.title}</span><input name="title" maxLength={80} required placeholder="Add a step" autoComplete="off" /></label><button className="small">Add</button></form>;
+}
 function AimCard({ aim, today }: { aim: Aim; today: string }) {
-  const [editing, edit] = useState(false), [asking, ask] = useState(false), form = useRef<HTMLFormElement>(null);
+  const [editing, edit] = useState(false), [asking, ask] = useState(false);
   const full = !aim.done && partOf(aim) === 1;
   return (
     <li>
@@ -71,12 +76,23 @@ function AimCard({ aim, today }: { aim: Aim; today: string }) {
       {!aim.done && <p className="send"><Link href={`/planner?aim=${aim.id}`}>Plan this with AI</Link></p>}
       {!aim.hours && (aim.steps.length > 0 || !aim.done) && <details className="steps" open={!aim.done}><summary>Steps</summary>
         <ul>{aim.steps.map((s) => <StepRow key={s.id} step={s} />)}</ul>
-        {!aim.done && <form ref={form} className="by-hand" action={async (f) => { form.current?.reset(); await addStep(f); }}><input type="hidden" name="id" value={aim.id} /><label><span className="sr">Next step for {aim.title}</span><input name="title" maxLength={80} required placeholder="Add a step" autoComplete="off" /></label><button className="small">Add</button></form>}</details>}
+        {!aim.done && <AddStep aim={aim} />}</details>}
       {(full || editing) && <p className="send"><button type="button" className={full ? undefined : "small"} onClick={() => startTransition(() => reachAim(aim.id, !aim.done))}>{aim.done ? "Not reached yet" : "Mark as reached"}</button></p>}
       {aim.fresh && !editing && <p className="quiet">You did it. <a href="/profile">Share it as a story</a></p>}
       {editing && <div className="edit"><AimForm aim={aim} today={today} onSaved={() => edit(false)} />
         {asking ? <div className="sure"><p>Remove “{aim.title}” and its steps for good?</p><button type="button" className="small danger" onClick={() => startTransition(() => removeAim(aim.id))}>Remove</button><button type="button" className="plain" autoFocus onClick={() => ask(false)}>Keep it</button></div>
           : <div className="edit-more"><button className="plain" type="button" onClick={() => edit(false)}>Cancel</button><button className="plain warn" type="button" onClick={() => ask(true)}>Remove</button></div>}</div>}
+    </li>
+  );
+}
+// One in the to-do list: its next steps to tick, or itself when it has none.
+export function AimTodo({ aim, today }: { aim: Aim; today: string }) {
+  const [done, show] = useOptimistic(aim.done), from = Math.max(0, aim.steps.findIndex((s) => !s.done) - 2), shown = aim.steps.slice(from, from + 8), more = aim.steps.length - shown.length;
+  return (
+    <li className={done ? "done" : undefined}>
+      <div className="tick-row"><button type="button" className="row" role="checkbox" aria-checked={done} data-cursor={done ? "UNDO" : "TICK IT OFF"} onClick={() => startTransition(async () => { show(!done); await reachAim(aim.id, !done); })}><Mark done={done} /><span>{aim.title}</span></button><Drop name={aim.title} drop={() => removeAim(aim.id)} /></div>
+      <div className="aim-under"><AimBar aim={aim} today={today} />
+        {!aim.done && !aim.hours && <div className="steps">{shown.length > 0 && <ul>{shown.map((s) => <StepRow key={s.id} step={s} />)}</ul>}<AddStep aim={aim} />{more > 0 && <small><Link href="/goals">{more} more {more === 1 ? "step" : "steps"}</Link></small>}</div>}</div>
     </li>
   );
 }

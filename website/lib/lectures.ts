@@ -1,6 +1,6 @@
 // Lecture files someone adds to a plan. They're read in the browser: only the name, the length and words from their pages are sent.
-export type Lecture = { name: string; pages: number; words: number; text: string; hours?: number; hard?: 1 | 2 | 3; exam?: string | null }; // hours and hard: the planner's guess
-export const MOST_LECTURES = 20, MOST_FILE = 100e6;
+export type Lecture = { name: string; pages: number; words: number; text: string; hours?: number; hard?: 1 | 2 | 3; exam?: string | null; about?: string; at?: number; place?: number }; // hours, hard and about: the planner's guess. at: when it was uploaded. place: where they said it goes
+export const MOST_LECTURES = 40, MOST_FILE = 100e6;
 const OUTLINE = 12000, MOST_PAGES = 400, FOR_ALL = 60000; // letters: from one lecture, and from all of them in one question to the AI
 const tidy = (s: unknown, most: number) => (typeof s === "string" ? s : "").normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, most).trim();
 
@@ -12,11 +12,24 @@ export function plainPages(pages: string[]): string[] {
   const often = (w: string[], i: number) => i >= 0 && i + 3 <= w.length && on.get(key(w, i))! > pages.length * 0.6;
   return split.map((w) => w.filter((_, i) => !often(w, i) && !often(w, i - 1) && !often(w, i - 2)).join(" "));
 }
+export const nameOf = (file: string) => tidy(file.replace(/\.(pdf|pptx?)$/i, ""), 80) || "Lecture";
+// The order they said, or else the numbers in the names (lecture 27 comes before lecture 30), or else the day each was uploaded.
+// Nothing if there's no telling, and then the planner asks them.
+export function orderOf(all: Lecture[]): Lecture[] | undefined {
+  const sorted = (by: (a: Lecture, b: Lecture) => number) => [...all].sort(by);
+  if (all.length < 2) return all;
+  if (all.some((l) => l.place)) return sorted((a, b) => (a.place ?? 999) - (b.place ?? 999)); // ones added since go last
+  const at = new Map(all.map((l) => [l, (l.name.match(/\d+/g) ?? []).map(Number)]));
+  if ([...at.values()].every((n) => n.length)) return sorted((a, b) => { const x = at.get(a)!, y = at.get(b)!, i = x.findIndex((n, k) => n !== y[k]); return i < 0 ? x.length - y.length : x[i] - (y[i] ?? -1); });
+  if (all.every((l) => l.at) && new Set(all.map((l) => l.at)).size > 1) return sorted((a, b) => a.at! - b.at!);
+}
+export const inOrder = (all: Lecture[]) => orderOf(all) ?? all;
+export const askOrder = (all: Lecture[]) => `I can't tell which order your lectures go in: not all their names have a number, and I don't know when they were uploaded. For now it's ${all.map((l) => l.name).join(", then ")}. Is that right? If not, tell me the order.`.slice(0, 1500);
 // What each page says, with its number. A long file gets the start of each page, and a very long one skips some.
 export function outline(name: string, all: number, pages: string[]): Lecture {
   const every = Math.ceil(pages.length / 200), room = Math.max(18, Math.floor((OUTLINE * every) / Math.max(1, pages.length)) - 8);
   const text = plainPages(pages).flatMap((t, i) => { const s = i % every ? "" : tidy(t, room); return s ? [`${i + 1}: ${s}`] : []; }).join(" | ");
-  return { name: tidy(name.replace(/\.(pdf|pptx?)$/i, ""), 80) || "Lecture", pages: all, words: pages.reduce((n, t) => n + (t.match(/\S+/g)?.length ?? 0), 0), text: text.slice(0, OUTLINE) };
+  return { name: nameOf(name), pages: all, words: pages.reduce((n, t) => n + (t.match(/\S+/g)?.length ?? 0), 0), text: text.slice(0, OUTLINE) };
 }
 
 // The same, shorter, when there are many: every page keeps its start, so the end of a lecture isn't lost.
@@ -86,7 +99,7 @@ export async function readLecture(file: File): Promise<Lecture | string> {
 export function cleanLectures(sent: string): Lecture[] {
   let all: unknown; try { all = JSON.parse(sent || "[]"); } catch { return []; }
   const whole = (n: unknown, most: number) => (Number.isInteger(n) ? Math.max(0, Math.min(most, n as number)) : 0);
-  return (Array.isArray(all) ? all : []).slice(0, MOST_LECTURES).flatMap((l) => { const name = tidy(l?.name, 80), pages = whole(l?.pages, 5000); return name && pages ? [{ name, pages, words: whole(l.words, 2e6), text: tidy(l.text, OUTLINE) }] : []; });
+  return (Array.isArray(all) ? all : []).slice(0, MOST_LECTURES).flatMap((l) => { const name = tidy(l?.name, 80), pages = whole(l?.pages, 5000); return name && pages ? [{ name, pages, words: whole(l.words, 2e6), text: tidy(l.text, OUTLINE), ...(whole(l.at, 4e12) ? { at: l.at } : {}) }] : []; });
 }
 // Without the planner's guess: a few minutes a page, more when there's a lot on it.
 export const roughHours = (l: Lecture) => Math.max(0.25, Math.min(12, Math.round((Math.max(l.pages * 2, l.words / 60) / 60) * 4) / 4));
@@ -102,11 +115,11 @@ export function lectureDay(all: Lecture[], studyDays: number) {
   const hours = all.reduce((n, l) => n + (l.hours ?? roughHours(l)), 0), day = (hours * 60 * 1.25) / Math.max(1, studyDays), least = Math.max(20, Math.min(480, Math.ceil(day / 5) * 5));
   return { minutes: Math.ceil(least / 4) * 5, why: `Your lectures take about ${Math.round(hours)} ${Math.round(hours) === 1 ? "hour" : "hours"} to learn, plus some practice and revision.${day > 480 ? " That's more than fits, so this covers what matters most." : ""}` };
 }
-export function lecturesAsk(all: Lecture[], base: number, count: number) {
-  if (!all.length) return "";
+export function lecturesAsk(given: Lecture[], base: number, count: number) {
+  const all = inOrder(given); if (!all.length) return "";
   const share = shareOut(all, base, count), tight = all.reduce((n, l) => n + ((l.hours ?? roughHours(l)) * 60) / base, 0) > count;
   return `\nTheir lectures. How many entries each one gets comes from how long and how hard it is, so keep to that unless they ask for something else:
 ${all.map((l, i) => `- ${lectureText(l)}: ${share[i] < 1 ? "part of an entry, joined with a lecture next to it" : `${Math.round(share[i])} ${Math.round(share[i]) === 1 ? "entry" : "entries"}`}. What's on its pages: ${brief(l, all.length)}`).join("\n")}
-This plan is for learning these lectures. Take the topics from what's on their pages, in their order and in their own words. The search results are only for links that help with a topic: never take topics from them that aren't in the lectures.
+This plan is for learning these lectures. The goal is only what they call it: if that could mean something else, go by the lectures. Take the topics from what's on their pages, in their own words. Go through the lectures in the order they're listed here, the first one first, and each from its first page to its last. The search results are only for links that help with a topic: never take topics from them that aren't in the lectures.
 The topic says what it's about, like "BCNF and 3NF", never just a lecture and page numbers. The task names the lecture and its pages, and what on them to learn or work through. Split a long one where its subject changes. Give the hardest parts more time than the easy ones. Skip what they've covered already. ${tight ? "There isn't time for everything, so cover what matters most in each." : "Use the entries left over to practise and revise what's in them."}\n`;
 }

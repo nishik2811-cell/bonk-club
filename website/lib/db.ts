@@ -272,6 +272,7 @@ alter table plans add column if not exists daily_minutes int; -- what a normal d
 alter table plans add column if not exists lectures jsonb not null default '[]'; -- the lecture files they added: name, length, the words on their pages (shortened), and how long it should take
 alter table todos add column if not exists days int not null default 0; -- the weekdays it comes back on, Monday first, from "day" on. 0 is once
 alter table todos add column if not exists until date; -- the last day it can come back on
+alter table plan_days add column if not exists done_on date; -- the day they ticked it off. Study time can also finish it: see now in plan.ts
 create table if not exists todo_ticks ( -- the days a repeating one was done, or was taken off
   todo_id bigint not null references todos on delete cascade,
   day date not null,

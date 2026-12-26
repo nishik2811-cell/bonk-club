@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { openFile } from "../lib/drive.ts";
+import { allowed, openFile } from "../lib/drive.ts";
 
 const real = globalThis.fetch, says = console.error, PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 let asked: { url: string; headers: Record<string, string> }[] = [];
@@ -18,4 +18,7 @@ test("a file that can't be opened says why, and isn't downloaded", async () => {
   drive({ name: "Big", mimeType: "application/pdf", size: "200000000" }); assert.match(String(await openFile({ id: "a" }, "t")), /too big/); assert.equal(asked.length, 1);
   drive(404); assert.match(String(await openFile({ id: "a" }, "t")), /Download it and add it here/);
   drive({ name: "Unit 2", mimeType: "application/pdf" }, 403); assert.match(String(await openFile({ id: "a" }, "t")), /wouldn't open Unit 2/);
+});
+test("files allowed before aren't asked for again", async () => {
+  globalThis.fetch = (async (url: any) => new Response("{}", { status: /files\/(a|c)\?/.test(String(url)) ? 200 : 404 })) as any; assert.deepEqual(await allowed(["a", "b", "c"], "t"), ["a", "c"]);
 });
