@@ -8,7 +8,7 @@ const path = require("node:path");
 
 const arg = (name, fallback) => app.commandLine.getSwitchValue(name) || fallback;
 const linux = process.platform === "linux", mac = process.platform === "darwin", windows = process.platform === "win32";
-const SEASONS = ["winter", "autumn", "rain", "summer", "spring"];
+const SEASONS = ["winter", "autumn", "rain", "summer", "spring", "bars"];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // On Linux it has to run this way to reach into the top bar, and that can only be chosen before it starts.
@@ -77,6 +77,9 @@ app.whenReady().then(async () => {
     const music = require("./music.js")((m) => { if (!win.isDestroyed()) win.webContents.send("music", m); });
     ipcMain.on("notch-music", (_e, word) => music.press(word));
     app.on("quit", music.stop);
+    const sound = require("./sound.js")(win);
+    ipcMain.on("notch-listen", (_e, on) => sound.listen(on));
+    app.on("quit", sound.stop);
   } else ipcMain.on("notch-music", (_e, word) => (win.sentMusic ||= []).push(word));
   if (!dir) { // tests of the look never go near the site
     const site = arg("site", require("./package.json").homepage), seen = [];

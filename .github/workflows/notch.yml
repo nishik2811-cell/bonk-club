@@ -24,6 +24,9 @@ jobs:
       - name: See and control a song in a real browser
         if: runner.os != 'Linux'
         run: node test-music.js
+      - name: Hear a sound and move the right bars
+        if: runner.os != 'Linux' && !cancelled() # on Linux it needs a pretend speaker
+        run: npx electron test-sound.js
       - name: Hide it, show it, and leave it alone
         if: runner.os != 'Linux' && !cancelled()
         run: npx electron test-menu.js
